@@ -1,5 +1,7 @@
 # Inventar iPhone-App (Auftrag f-930d45eb, Stand 18.12.2026)
 
+Seit 20.12.2026 liegt die App in `MagicalWig34653/ekg-ios`. Genannte Commits (`3d37a3b`, `90c1724`) sind die aus `ekg-karoo`, Branch `t3/apple-app-cdd3701b`.
+
 Alle Bilder: iPhone-App „EKG“ im Simulator (iPhone 17e, 390 pt, iOS 27.3), erzeugt von `tools/ios-e2e.sh`.
 Jedes Bild liegt hell unter `docs/bilder/iphone/hell/` und dunkel unter `docs/bilder/iphone/dunkel/` (gleicher Name).
 Spalte Anhang „Brain“: ohne Todolino-Zugang auf die Karte, das Brain hängt an.

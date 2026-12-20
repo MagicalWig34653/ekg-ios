@@ -1,4 +1,4 @@
-# Xcode-Projekt erzeugen: xcodegen generate (im Ordner ios/). Der Kern (:core) wird beim Bauen von Gradle erzeugt.
+# Generate the Xcode project: xcodegen generate (inside ios/). Gradle builds the shared core (:core) during the build.
 name: EKG
 options:
   bundleIdPrefix: de.linolaske
@@ -17,7 +17,7 @@ targets:
     platform: iOS
     sources:
       - EKG
-      - path: ../core/src/jvmMain/resources/ekg/mitbih-100.i16
+      - path: ../karoo/core/src/jvmMain/resources/ekg/mitbih-100.i16
         buildPhase: resources
     info:
       path: EKG/Info.plist
@@ -37,16 +37,15 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: de.linolaske.ekg
         TARGETED_DEVICE_FAMILY: "1"
         ENABLE_USER_SCRIPT_SANDBOXING: NO
-        FRAMEWORK_SEARCH_PATHS: $(SRCROOT)/../core/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)
+        FRAMEWORK_SEARCH_PATHS: $(SRCROOT)/../karoo/core/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)
         OTHER_LDFLAGS: $(inherited) -framework EkgCore
     preBuildScripts:
-      - name: EKG-Kern (Kotlin)
+      - name: Shared EKG core (Kotlin)
         basedOnDependencyAnalysis: false
         script: |
           cd "$SRCROOT/.."
-          export JAVA_HOME="$(sed -n 's/^org.gradle.java.home=//p' gradle.properties)"
-          export PATH="$PATH:/opt/homebrew/bin" # gh: settings.gradle.kts holt damit den Zugang zu karoo-ext
-          ./gradlew :core:embedAndSignAppleFrameworkForXcode
+          . tools/java-home.sh
+          karoo/gradlew -p . :core:embedAndSignAppleFrameworkForXcode
   EKGUITests:
     type: bundle.ui-testing
     platform: iOS

@@ -1,0 +1,8 @@
+.DS_Store
+build/
+.gradle/
+.kotlin/
+local.properties
+ios/*.xcodeproj/
+ios/EKG/Info.plist
+ios/build/

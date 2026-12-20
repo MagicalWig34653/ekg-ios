@@ -1,0 +1,3 @@
+[submodule "karoo"]
+	path = karoo
+	url = ../ekg-karoo.git

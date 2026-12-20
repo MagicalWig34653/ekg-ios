@@ -1,0 +1,66 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+# Both jobs need read access to the private ekg-karoo (secret KAROO_DEPLOY_KEY).
+# They stay skipped until the secret exists and the repository variable KAROO_KEY_SET is 'true'.
+jobs:
+  core:
+    name: Shared core tests
+    if: vars.KAROO_KEY_SET == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - id: pin
+        run: echo "sha=$(git rev-parse HEAD:karoo)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with:
+          repository: MagicalWig34653/ekg-karoo
+          ref: ${{ steps.pin.outputs.sha }}
+          ssh-key: ${{ secrets.KAROO_DEPLOY_KEY }}
+          path: karoo
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 25
+      - uses: gradle/actions/setup-gradle@v4
+      - run: karoo/gradlew -p . :core:test
+  ios:
+    name: iPhone E2E
+    if: vars.KAROO_KEY_SET == 'true'
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - id: pin
+        run: echo "sha=$(git rev-parse HEAD:karoo)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with:
+          repository: MagicalWig34653/ekg-karoo
+          ref: ${{ steps.pin.outputs.sha }}
+          ssh-key: ${{ secrets.KAROO_DEPLOY_KEY }}
+          path: karoo
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 25
+      - uses: actions/cache@v4
+        with:
+          path: ~/.konan
+          key: konan-${{ runner.os }}-${{ hashFiles('build.gradle.kts') }}
+      - run: brew install xcodegen
+      - run: tools/ios-e2e.sh
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: docs/bilder/iphone
+          retention-days: 3
