@@ -32,6 +32,7 @@ Spalte Anhang „Brain“: ohne Todolino-Zugang auf die Karte, das Brain hängt 
 | Gurt gefunden (Eintrag vorgetäuscht) | docs/bilder/iphone/hell/21-gurt-gefunden.png | 8589D165-6EE0-4CDF-A7F0-215DB3E30603 |
 | Gewählter H10 nicht da. Hier prüfen: Hinweis, was zu tun ist | docs/bilder/iphone/dunkel/22-h10-nicht-da.png | 8EDB078D-7279-404B-803B-B0B9144C9373 |
 | Beispiel-EKG aus Forschungsdaten gewählt | docs/bilder/iphone/hell/23-forschungs-ekg.png | 2562CDB1-D92F-42AC-98B7-13D4AA944F2D |
+| Exportierte Aufzeichnung erneut geöffnet (Auftrag f-184a8e16). Hier prüfen: „Teilen“ ist noch da | docs/bilder/iphone/hell/24-wieder-geoeffnet.png (dunkel gleicher Name) | Brain |
 | Querformat | entfällt: die App ist fest im Hochformat | entfällt |
 | Größe 1280 px / iPad | entfällt: nur iPhone verlangt | entfällt |
 

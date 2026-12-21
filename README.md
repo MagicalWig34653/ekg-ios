@@ -21,7 +21,8 @@ python3 -I ~/Development/orchestrator/tools/sim-sperre.py -- ~/Development/orche
 In Xcode: `cd ios && xcodegen generate`, dann `EKG.xcodeproj` öffnen. Inventar der Ansichten: `docs/inventar-iphone.md`.
 
 CI braucht Lesezugriff auf `ekg-karoo` (nur lesender Deploy-Key, Secret `KAROO_DEPLOY_KEY`). **Noch nicht eingerichtet**,
-bis dahin werden die CI-Jobs übersprungen. Einrichten:
+bis dahin werden die CI-Jobs übersprungen. Lino hat den Zugang am 20.12.2026 freigegeben (Frage EF865508); am
+21.12.2026 hat der Auto-Modus das Anlegen durch einen Agenten blockiert. Einrichten (selbst im Terminal ausführen):
 
 ```
 ssh-keygen -q -t ed25519 -N '' -C ekg-ios-ci -f /tmp/ekg-ci

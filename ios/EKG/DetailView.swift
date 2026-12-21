@@ -33,7 +33,10 @@ struct DetailView: View {
         .navigationTitle(item?.date.short ?? "")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)
-        .onAppear { contents = model.contents(id) }
+        .onAppear {
+            contents = model.contents(id)
+            files = item.map(model.exportedFiles) ?? []
+        }
         // Hinweisfenster statt Aktionsblatt: dort bleibt „Abbrechen“ sichtbar
         .alert("Aufzeichnung löschen?", isPresented: $confirmDelete) {
             Button("Endgültig löschen", role: .destructive) {

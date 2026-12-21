@@ -78,6 +78,14 @@ final class E2ETests: XCTestCase {
         app.swipeUp()
         shot("08-exportiert")
 
+        // the finished export must still be shareable after leaving the recording and opening it again
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        row.tap()
+        XCTAssertTrue(app.buttons["Teilen"].waitForExistence(timeout: 5), "share is gone after reopening")
+        see("✓ Exportiert")
+        app.swipeUp()
+        shot("24-wieder-geoeffnet")
+
         app.buttons["Löschen"].tap()
         see("Schon exportiert", contains: true)
         shot("09-loeschen")

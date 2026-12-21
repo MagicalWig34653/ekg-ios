@@ -168,12 +168,23 @@ final class AppModel: ObservableObject {
         PlatformFile(path: recordingsDir.appendingPathComponent("\(id).journal").path)
     }
 
-    /** EDF+, CSV, Ereignisse und Prüfsumme in den Ordner der App (Dateien › Auf meinem iPhone › EKG). */
-    func export(_ item: RecordingSummary) async -> Result<[URL], Error> {
+    private func exportName(_ item: RecordingSummary) -> String {
         let stamp = DateFormatter()
         stamp.locale = Locale(identifier: "en_US_POSIX")
         stamp.dateFormat = "yyyy-MM-dd_HHmmss"
-        let name = Exporter.shared.baseName(localStamp: stamp.string(from: item.date), strap: item.strap)
+        return Exporter.shared.baseName(localStamp: stamp.string(from: item.date), strap: item.strap)
+    }
+
+    /// Files of an earlier export, so they can be shared again; empty unless all four are still there.
+    func exportedFiles(_ item: RecordingSummary) -> [URL] {
+        let name = exportName(item)
+        let files = [".edf", ".csv", ".ereignisse.csv", ".sha256"].map { exportDir.appendingPathComponent(name + $0) }
+        return item.exported && files.allSatisfy { FileManager.default.fileExists(atPath: $0.path) } ? files : []
+    }
+
+    /** EDF+, CSV, Ereignisse und Prüfsumme in den Ordner der App (Dateien › Auf meinem iPhone › EKG). */
+    func export(_ item: RecordingSummary) async -> Result<[URL], Error> {
+        let name = exportName(item)
         let source = journal(item.id)
         let out = PlatformFile(path: debug.exportFails ? recordingsDir.appendingPathComponent("\(item.id).journal").path : exportDir.path)
         let delay = debug.exportSeconds
