@@ -1,6 +1,6 @@
 import SwiftUI
 
-/** Dieselben Farben wie am Karoo (colors.xml unter app/src/main/res). */
+/** The same colours as on the Karoo (colors.xml under app/src/main/res). */
 enum Palette {
     private static func dynamic(_ light: UInt32, _ dark: UInt32) -> Color {
         Color(uiColor: UIColor { trait in
@@ -118,7 +118,7 @@ struct Pair: View {
 }
 
 extension Date {
-    /** `18.12.2026 · 14:02` wie in den Mockups. */
+    /** `18.12.2026 · 14:02` as in the mockups. */
     var short: String {
         let f = DateFormatter()
         f.locale = Locale(identifier: "de_DE")

@@ -2,8 +2,8 @@ import EkgCore
 import UIKit
 
 /**
- * Nur im Debug-Bau: Startargumente, mit denen die UI-Tests Zustände herstellen, die es im Simulator nicht gibt
- * (Funkaussetzer, Bluetooth-Zustände, gescheiterter Export). Im Release-Bau immer leer.
+ * Debug build only: launch arguments the UI tests use to produce states the simulator cannot
+ * (radio outages, Bluetooth states, failed export). Always empty in the release build.
  */
 struct DebugOptions {
     var reset = false
@@ -22,7 +22,7 @@ struct DebugOptions {
         exportFails = args.contains("-exportFails")
         exportSeconds = value("-exportSeconds").flatMap(Double.init) ?? 0
         bluetooth = value("-bt")
-        // „-outage 6-18“: in diesen Sekunden nach dem Start ist der Gurt weg
+        // "-outage 6-18": the strap is gone during these seconds after the start
         if let parts = value("-outage")?.split(separator: "-").compactMap({ Int64($0) }), parts.count == 2 {
             outages = [KotlinLongRange(start: parts[0] * 1000, endInclusive: parts[1] * 1000)]
         }
@@ -32,8 +32,8 @@ struct DebugOptions {
 
 #if DEBUG
 /**
- * Hell/dunkel für die UI-Test-Bilder: `XCUIDevice.appearance` wirkt im iOS-27-Simulator nicht, deshalb schaltet
- * die App auf ein Signal des Tests selbst um.
+ * Light/dark for the UI test screenshots: `XCUIDevice.appearance` has no effect in the iOS 27 simulator, so the
+ * app switches itself on a signal from the test.
  */
 enum DebugAppearance {
     static func listen() {

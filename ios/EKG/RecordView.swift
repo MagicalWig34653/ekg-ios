@@ -1,7 +1,7 @@
 import EkgCore
 import SwiftUI
 
-/** Aufnahme: Gurt und Kurve vor dem Start, während der Aufzeichnung Zeit, Zustand, Marker und STOPP. */
+/** Recording: strap and trace before the start; time, state, marker and STOPP while recording. */
 struct RecordView: View {
     @EnvironmentObject private var model: AppModel
     @State private var choosing = false
@@ -18,7 +18,7 @@ struct RecordView: View {
                 .padding()
             }
             .background(Palette.background)
-            // Die Hauptknöpfe stehen fest über der Tab-Leiste, nie dahinter und nie erst nach Scrollen
+            // The main buttons stay fixed above the tab bar, never behind it and never only after scrolling
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if let f = model.field {
                     VStack(spacing: 10) { buttons(f) }
@@ -113,7 +113,7 @@ struct RecordView: View {
             if let d = f.detail { Text(d).font(.subheadline).foregroundStyle(Palette.muted) }
         }
         if f.kind != .stopped {
-            Card { trace(height: 120) } // flach, damit die Werte darunter über den Knöpfen bleiben
+            Card { trace(height: 120) } // flat, so the values below stay above the buttons
         }
         if let w = f.storageWarning {
             Card(accent: Palette.warn) {

@@ -1,30 +1,30 @@
 import SwiftUI
 
-/** Kennwert für „hier fehlt das Signal“ (wie `JournalContents.MISSING`). */
+/** Marker value for "signal missing here" (as `JournalContents.MISSING`). */
 let missingValue = Int16.min
 
 /**
- * EKG-Kurve auf Raster: 0,2 s senkrecht, 0,5 mV waagrecht. [slots] ist die Breite in Werten; kürzere Daten
- * stehen rechts (Live). Fehlende Werte bleiben leer und grau hinterlegt, Marker sind blaue Striche.
+ * ECG trace on a grid: 0.2 s vertical lines, 0.5 mV horizontal lines. [slots] is the width in values; shorter
+ * data sits at the right (live). Missing values stay empty on a grey background, markers are blue strokes.
  */
 struct TraceView: View {
     let values: [Int16]
     let slots: Int
-    var markers: [Int] = [] // Positionen in Werten ab dem ersten Wert von values
+    var markers: [Int] = [] // positions in values, counted from the first value of `values`
     var height: CGFloat = 160
 
     var body: some View {
         Canvas { ctx, size in
             let real = values.filter { $0 != missingValue }
             let lo = Double(real.min() ?? 0), hi = Double(real.max() ?? 0)
-            let range = max(hi - lo, 2000) // mindestens 2 mV, damit Rauschen nicht wie ein Signal aussieht
+            let range = max(hi - lo, 2000) // at least 2 mV, so noise does not look like a signal
             let mid = (hi + lo) / 2
             let offset = slots - values.count
             func x(_ i: Int) -> CGFloat { CGFloat(i + offset) / CGFloat(max(slots - 1, 1)) * size.width }
             func y(_ v: Double) -> CGFloat { size.height / 2 - CGFloat((v - mid) / (range * 1.15)) * size.height }
 
             var grid = Path()
-            for i in stride(from: 0, through: slots, by: 26) { // 0,2 s bei 130 Hz
+            for i in stride(from: 0, through: slots, by: 26) { // 0.2 s at 130 Hz
                 let gx = CGFloat(i) / CGFloat(slots) * size.width
                 grid.move(to: CGPoint(x: gx, y: 0)); grid.addLine(to: CGPoint(x: gx, y: size.height))
             }

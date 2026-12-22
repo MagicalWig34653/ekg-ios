@@ -1,7 +1,7 @@
 import EkgCore
 import SwiftUI
 
-/** Gurt wählen: Polar H10 suchen oder mit Beispieldaten arbeiten. */
+/** Choose a strap: scan for a Polar H10 or work with sample data. */
 struct StrapView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.dismiss) private var dismiss

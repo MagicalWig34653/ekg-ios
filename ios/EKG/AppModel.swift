@@ -3,7 +3,7 @@ import SwiftUI
 
 enum Tab { case record, list }
 
-/** Woher die Werte kommen. Ohne gewählten H10 Beispieldaten, überall so beschriftet (wie am Karoo). */
+/** Where the values come from. Without a chosen H10 it is sample data, labelled as such everywhere (as on the Karoo). */
 enum StrapChoice: Equatable {
     case example, mitbih, h10(UUID, String)
 
@@ -11,14 +11,14 @@ enum StrapChoice: Equatable {
         switch self {
         case .example: return "Beispieldaten"
         case .mitbih: return "Beispieldaten MIT-BIH"
-        case .h10: return "Polar H10" // steht so auch neben der Aufzeichnung und im Exportnamen
+        case .h10: return "Polar H10" // the same name appears next to the recording and in the export name
         }
     }
 
     var isExample: Bool { if case .h10 = self { return false } else { return true } }
 }
 
-/** Die App: eine `EkgEngine` aus dem gemeinsamen Kern, ein Takt und der gewählte Gurt. Alles im Haupt-Thread. */
+/** The app: one `EkgEngine` from the shared core, a tick and the chosen strap. All on the main thread. */
 @MainActor
 final class AppModel: ObservableObject {
     @Published var tab = Tab.record
@@ -54,7 +54,7 @@ final class AppModel: ObservableObject {
             UserDefaults.standard.removePersistentDomain(forName: Bundle.main.bundleIdentifier!)
         }
         try? files.createDirectory(at: dir, withIntermediateDirectories: true)
-        // Gesundheitsdaten bleiben auf dem Gerät: nicht ins iCloud-Backup
+        // health data stays on the device: not in the iCloud backup
         var values = URLResourceValues()
         values.isExcludedFromBackup = true
         try? dir.setResourceValues(values)
@@ -110,7 +110,7 @@ final class AppModel: ObservableObject {
         return replay!.strap
     }
 
-    /** Treibt Nachspielen und Kern an; auch von jedem Bluetooth-Paket (im Hintergrund läuft kein Takt). */
+    /** Drives replay and core; also called from every Bluetooth packet (no tick runs in the background). */
     private func tick() {
         guard engine != nil else { return }
         replay?.pump(nowMs: AppModel.now())
@@ -123,7 +123,7 @@ final class AppModel: ObservableObject {
         battery = (choice.isExample ? replay?.strap : ble?.strap)?.batteryPercent?.intValue
         let k = engine.recentSamples(seconds: 6)
         live = (0..<k.size).map { k.get(index: $0) }
-        if stopped { refreshList() } // 5 Minuten „Weiter aufzeichnen“ sind abgelaufen
+        if stopped { refreshList() } // the 5 minutes of "continue recording" have run out
     }
 
     func acceptNotice() {
@@ -182,7 +182,7 @@ final class AppModel: ObservableObject {
         return item.exported && files.allSatisfy { FileManager.default.fileExists(atPath: $0.path) } ? files : []
     }
 
-    /** EDF+, CSV, Ereignisse und Prüfsumme in den Ordner der App (Dateien › Auf meinem iPhone › EKG). */
+    /** EDF+, CSV, events and checksum into the app's folder (Files › On My iPhone › EKG). */
     func export(_ item: RecordingSummary) async -> Result<[URL], Error> {
         let name = exportName(item)
         let source = journal(item.id)

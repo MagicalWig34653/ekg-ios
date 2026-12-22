@@ -36,7 +36,7 @@ struct RootView: View {
     }
 }
 
-/** Erster Start: derselbe Hinweis wie am Karoo. */
+/** First launch: the same notice as on the Karoo. */
 struct NoticeView: View {
     @EnvironmentObject private var model: AppModel
 

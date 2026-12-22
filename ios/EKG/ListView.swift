@@ -61,7 +61,7 @@ struct ListView: View {
     }
 }
 
-/** Zustand einer Aufzeichnung in Liste und Detail; dieselben Worte wie am Karoo. */
+/** State of a recording in list and detail; the same wording as on the Karoo. */
 struct Status {
     let text: String
     let color: Color

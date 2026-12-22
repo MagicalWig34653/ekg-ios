@@ -1,4 +1,4 @@
-// Erzeugt das App-Symbol (eigene Zeichnung, eine EKG-Zacke): swift icon.swift
+// Generates the app icon (own drawing, one ECG spike): swift icon.swift
 import AppKit
 
 let size = 1024

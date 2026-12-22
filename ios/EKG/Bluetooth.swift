@@ -3,8 +3,8 @@ import EkgCore
 import Foundation
 
 /**
- * iOS-Funkseite des Polar H10 (PMD); Zustand und Pakete in `H10Strap` aus dem gemeinsamen Kern. Nach der Doku
- * gebaut, am echten Gurt noch nicht geprüft.
+ * iOS radio side of the Polar H10 (PMD); state and packets live in `H10Strap` from the shared core. Built from
+ * the documentation, not yet checked against a real strap.
  */
 final class BleRadio: NSObject, H10Radio, CBCentralManagerDelegate, CBPeripheralDelegate {
     let id: UUID
@@ -34,7 +34,7 @@ final class BleRadio: NSObject, H10Radio, CBCentralManagerDelegate, CBPeripheral
         switch central!.state {
         case .poweredOn: connect()
         case .poweredOff, .unauthorized, .unsupported: return false
-        default: break // noch unbekannt: connect() folgt aus centralManagerDidUpdateState
+        default: break // still unknown: connect() follows from centralManagerDidUpdateState
         }
         return true
     }
@@ -63,10 +63,10 @@ final class BleRadio: NSObject, H10Radio, CBCentralManagerDelegate, CBPeripheral
     func centralManager(_ central: CBCentralManager, didFailToConnect p: CBPeripheral, error: Error?) { strap.onLost() }
 
     func centralManager(_ central: CBCentralManager, didDisconnectPeripheral p: CBPeripheral, error: Error?) {
-        // Die Meldung zu einem selbst abgebrochenen Versuch kann nach dem neuen ankommen: dann läuft schon wieder einer
+        // The callback for an attempt we cancelled ourselves can arrive after the new one: then another is already running
         guard p === peripheral, p.state == .disconnected else { return }
         strap.onLost()
-        // Takt anstoßen: im Hintergrund hält iOS die App jetzt kurz wach, der Kern startet darin den neuen Versuch
+        // Kick the tick: in the background iOS keeps the app awake briefly now, and the core starts the new attempt in it
         MainActor.assumeIsolated { onData() }
     }
 
@@ -77,7 +77,7 @@ final class BleRadio: NSObject, H10Radio, CBCentralManagerDelegate, CBPeripheral
         }
     }
 
-    // Reihenfolge: Steuerkanal abonnieren, Datenkanal abonnieren, dann EKG starten
+    // Order: subscribe to the control channel, subscribe to the data channel, then start the ECG
     func peripheral(_ p: CBPeripheral, didDiscoverCharacteristicsFor s: CBService, error: Error?) {
         if s.uuid == Self.batteryService {
             if let c = s.characteristics?.first { p.readValue(for: c) }
@@ -123,7 +123,7 @@ struct FoundStrap: Identifiable, Equatable {
     let name: String
 }
 
-/** Sucht Gurte für die Auswahlseite (Name „Polar H10 …“). */
+/** Scans for straps for the selection page (name "Polar H10 …"). */
 @MainActor
 final class StrapScanner: NSObject, ObservableObject, CBCentralManagerDelegate {
     @Published private(set) var state = ScanState.searching
@@ -182,7 +182,7 @@ final class StrapScanner: NSObject, ObservableObject, CBCentralManagerDelegate {
         }
     }
 
-    /** Nur Debug-Bau (Startargument -bt): Zustände für die Bilder, die es im Simulator nicht gibt. */
+    /** Debug build only (launch argument -bt): states for the screenshots the simulator cannot produce. */
     private func pretend(_ what: String) {
         switch what {
         case "off": state = .off

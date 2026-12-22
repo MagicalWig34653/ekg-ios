@@ -1,9 +1,9 @@
 import XCTest
 
 /**
- * E2E der iPhone-App mit nachgespielten H10-Paketen (der Simulator hat kein Bluetooth). Echte App, echter Kern,
- * echte Dateien; die Zustände, die es im Simulator nicht gibt, kommen über Startargumente (nur Debug-Bau).
- * Jedes Bild entsteht hell und dunkel in SHOTS_DIR.
+ * iPhone app E2E with replayed H10 packets (the simulator has no Bluetooth). Real app, real core, real files;
+ * states the simulator cannot produce come in through launch arguments (debug build only).
+ * Every screenshot is taken in light and dark mode into SHOTS_DIR.
  */
 final class E2ETests: XCTestCase {
     private var app = XCUIApplication()
@@ -12,7 +12,7 @@ final class E2ETests: XCTestCase {
         continueAfterFailure = false
     }
 
-    // MARK: Haupterfolg
+    // MARK: Main success path
 
     func testFirstStartRecordListExportDelete() {
         launch("-reset")
@@ -32,7 +32,7 @@ final class E2ETests: XCTestCase {
 
         app.buttons["STOPP"].tap()
         XCTAssertTrue(app.buttons["STOPP bestätigen"].waitForExistence(timeout: 3), "ein Tippen stoppt nicht")
-        // die Frage verfällt nach 5 s: für jedes Bild notfalls neu stellen
+        // the confirmation expires after 5 s: ask again for each screenshot if needed
         shot("04-stopp-bestaetigen") { if self.app.buttons["STOPP"].exists { self.app.buttons["STOPP"].tap() } }
         XCTAssertTrue(app.buttons["STOPP"].waitForExistence(timeout: 8), "ohne zweites Tippen läuft sie weiter")
         XCTAssertTrue(app.buttons["STOPP"].isHittable && app.buttons["Marker setzen"].isHittable, "Knöpfe nicht verdeckt")
@@ -48,7 +48,7 @@ final class E2ETests: XCTestCase {
         let row = app.buttons["recording"]
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         XCTAssertEqual(app.buttons.matching(identifier: "recording").count, 1, "Weiter aufzeichnen: dieselbe Datei")
-        // die Pause zwischen STOPP und „Weiter aufzeichnen“ steht ehrlich als Lücke da
+        // the pause between STOP and "continue recording" is shown honestly as a gap
         for part in ["Lücken", "noch nicht exportiert", "1 Marker", "Beispieldaten"] {
             XCTAssertTrue(row.label.contains(part), "\(part) fehlt in: \(row.label)")
         }
@@ -57,7 +57,7 @@ final class E2ETests: XCTestCase {
         row.tap()
         values("recordedTrace", atLeast: 390)
         shot("07-detail")
-        // quer wischen blättert, hoch wischen scrollt die Seite, auch wenn der Finger auf der Kurve beginnt
+        // swiping sideways pages, swiping up scrolls the page, even when the finger starts on the trace
         let trace = app.descendants(matching: .any)["recordedTrace"].firstMatch
         trace.swipeLeft()
         label("windowLabel", contains: "EKG 0:06")
@@ -70,7 +70,7 @@ final class E2ETests: XCTestCase {
         app.buttons["marker1"].tap()
         app.buttons["Exportieren (EDF+ und CSV)"].tap()
         see("✓ Exportiert", timeout: 30)
-        for end in [".edf", ".csv", ".ereignisse.csv", ".sha256"] { // die App bricht nur vor der Endung um
+        for end in [".edf", ".csv", ".ereignisse.csv", ".sha256"] { // the app only wraps before the extension
             let name = "_Beispiel\u{200B}" + end
             XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label ENDSWITH %@", name)).firstMatch.exists, "\(end) fehlt")
         }
@@ -96,7 +96,7 @@ final class E2ETests: XCTestCase {
         see("Noch keine Aufzeichnung.")
     }
 
-    // MARK: Gurtverlust, Abbruch, Fehler
+    // MARK: Strap loss, abort, errors
 
     func testStrapLossIsShownAndStaysAsGap() {
         launch("-reset", "-outage", "9-21")
@@ -111,7 +111,7 @@ final class E2ETests: XCTestCase {
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         XCTAssertTrue(row.label.contains("Lücken"), row.label)
         row.tap()
-        app.buttons["Weiter ›"].tap() // 6 bis 12 s: erst Signal, dann die Lücke
+        app.buttons["Weiter ›"].tap() // 6 to 12 s: signal first, then the gap
         label("windowLabel", contains: "EKG 0:06")
         shot("11-detail-luecke")
     }
@@ -150,7 +150,7 @@ final class E2ETests: XCTestCase {
         app.buttons["Zur Aufnahme"].tap()
         stop()
 
-        tab("Aufzeichnungen") // steht noch auf der Detailseite
+        tab("Aufzeichnungen") // still on the detail page
         see("✓ komplett · noch nicht exportiert")
         app.buttons["Exportieren (EDF+ und CSV)"].tap()
         see("Export läuft", contains: true)
@@ -161,7 +161,7 @@ final class E2ETests: XCTestCase {
         shot("15-export-gescheitert")
     }
 
-    // MARK: Gurtwahl
+    // MARK: Strap choice
 
     func testEmptyListAndStrapChoice() {
         launch("-reset", "-bt", "off")
@@ -190,8 +190,8 @@ final class E2ETests: XCTestCase {
         shot("22-h10-nicht-da")
 
         app.terminate()
-        launch() // ohne -bt: die echte Suche; der Simulator hat kein Bluetooth
-        label("strapState", contains: "Polar H10") // die Wahl bleibt
+        launch() // without -bt: the real scan; the simulator has no Bluetooth
+        label("strapState", contains: "Polar H10") // the choice persists
         app.buttons["Gurt wählen"].tap()
         see("Dieses Gerät hat kein Bluetooth.")
         app.swipeUp()
@@ -201,7 +201,7 @@ final class E2ETests: XCTestCase {
         shot("23-forschungs-ekg")
     }
 
-    // MARK: Hilfen
+    // MARK: Helpers
 
     private func launch(_ args: String...) {
         app = XCUIApplication()
@@ -213,7 +213,7 @@ final class E2ETests: XCTestCase {
         app.tabBars.buttons[name].tap()
     }
 
-    /** STOPP zweimal, dann „Fertig“. */
+    /** Tap STOPP twice, then "Fertig". */
     private func stop() {
         app.buttons["STOPP"].tap()
         app.buttons["STOPP bestätigen"].tap()
@@ -237,7 +237,7 @@ final class E2ETests: XCTestCase {
                        "\(id) zeigt nicht „\(contains)“: \(el.exists ? el.label : "fehlt")", file: file, line: line)
     }
 
-    /** Die Kurve [id] meldet, wie viele Werte sie zeichnet. */
+    /** The trace [id] reports how many values it draws. */
     private func values(_ id: String, atLeast: Int, file: StaticString = #filePath, line: UInt = #line) {
         let el = app.descendants(matching: .any)[id].firstMatch
         XCTAssertTrue(el.waitForExistence(timeout: 10), "\(id) fehlt", file: file, line: line)
@@ -259,7 +259,7 @@ final class E2ETests: XCTestCase {
         appearance("hell")
     }
 
-    /** Seitenhintergrund am linken Rand auf halber Höhe: hell ist #F1F3F5, dunkel #000000 (hinter Dialogen grau). */
+    /** Page background at the left edge, half height: light is #F1F3F5, dark #000000 (grey behind dialogs). */
     private func isDark(_ image: UIImage) -> Bool {
         guard let cg = image.cgImage,
               let dot = cg.cropping(to: CGRect(x: 8, y: cg.height / 2, width: 1, height: 1)) else { return false }
@@ -270,7 +270,7 @@ final class E2ETests: XCTestCase {
         return Int(p[0]) + Int(p[1]) + Int(p[2]) < 3 * 110
     }
 
-    /** Signal an die App (nur Debug-Bau, siehe `DebugAppearance`). */
+    /** Signal to the app (debug build only, see `DebugAppearance`). */
     private func appearance(_ look: String) {
         CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
                                              CFNotificationName("de.linolaske.ekg.\(look)" as CFString), nil, nil, true)

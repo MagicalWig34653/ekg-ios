@@ -1,13 +1,13 @@
 import EkgCore
 import SwiftUI
 
-/** Eine Aufzeichnung: EKG in 6-s-Ausschnitten, Marker zum Anspringen, Export und Löschen. */
+/** One recording: ECG in 6 s windows, markers to jump to, export and delete. */
 struct DetailView: View {
     let id: String
     @EnvironmentObject private var model: AppModel
     @Environment(\.dismiss) private var dismiss
     @State private var contents: JournalContents?
-    @State private var start = 0.0 // Beginn des Ausschnitts in s
+    @State private var start = 0.0 // start of the window in s
     @State private var exporting = false
     @State private var files: [URL] = []
     @State private var exportError = false
@@ -37,7 +37,7 @@ struct DetailView: View {
             contents = model.contents(id)
             files = item.map(model.exportedFiles) ?? []
         }
-        // Hinweisfenster statt Aktionsblatt: dort bleibt „Abbrechen“ sichtbar
+        // alert instead of action sheet: "Abbrechen" stays visible there
         .alert("Aufzeichnung löschen?", isPresented: $confirmDelete) {
             Button("Endgültig löschen", role: .destructive) {
                 model.delete(id)
@@ -144,7 +144,7 @@ struct DetailView: View {
                     Text("\(files.count) Dateien mit Prüfsumme, auch in der Dateien-App unter „Auf meinem iPhone › EKG“.")
                         .font(.subheadline).foregroundStyle(Palette.muted)
                     ForEach(files, id: \.self) { url in
-                        // Umbruch nur vor der Endung, nicht mitten in „ereignisse“
+                        // wrap only before the extension, not in the middle of "ereignisse"
                         Text(url.lastPathComponent.replacingFirst(".", with: "\u{200B}.")).font(.subheadline.bold())
                         Text(size(url)).font(.caption).foregroundStyle(Palette.muted)
                     }
