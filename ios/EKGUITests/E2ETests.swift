@@ -31,26 +31,26 @@ final class E2ETests: XCTestCase {
         shot("03-aufnahme-laeuft")
 
         app.buttons["STOPP"].tap()
-        XCTAssertTrue(app.buttons["STOPP bestätigen"].waitForExistence(timeout: 3), "ein Tippen stoppt nicht")
+        XCTAssertTrue(app.buttons["STOPP bestätigen"].waitForExistence(timeout: 3), "one tap must not stop")
         // the confirmation expires after 5 s: ask again for each screenshot if needed
         shot("04-stopp-bestaetigen") { if self.app.buttons["STOPP"].exists { self.app.buttons["STOPP"].tap() } }
-        XCTAssertTrue(app.buttons["STOPP"].waitForExistence(timeout: 8), "ohne zweites Tippen läuft sie weiter")
-        XCTAssertTrue(app.buttons["STOPP"].isHittable && app.buttons["Marker setzen"].isHittable, "Knöpfe nicht verdeckt")
+        XCTAssertTrue(app.buttons["STOPP"].waitForExistence(timeout: 8), "without a second tap the recording keeps running")
+        XCTAssertTrue(app.buttons["STOPP"].isHittable && app.buttons["Marker setzen"].isHittable, "buttons must not be covered")
         app.buttons["STOPP"].tap()
         app.buttons["STOPP bestätigen"].tap()
         XCTAssertTrue(app.buttons["Weiter aufzeichnen"].waitForExistence(timeout: 5))
         shot("05-gestoppt")
         app.buttons["Weiter aufzeichnen"].tap()
-        XCTAssertTrue(app.buttons["STOPP"].waitForExistence(timeout: 5), "Aufzeichnung läuft weiter")
+        XCTAssertTrue(app.buttons["STOPP"].waitForExistence(timeout: 5), "recording keeps running")
         stop()
 
         tab("Aufzeichnungen")
         let row = app.buttons["recording"]
         XCTAssertTrue(row.waitForExistence(timeout: 5))
-        XCTAssertEqual(app.buttons.matching(identifier: "recording").count, 1, "Weiter aufzeichnen: dieselbe Datei")
+        XCTAssertEqual(app.buttons.matching(identifier: "recording").count, 1, "continue recording: same file")
         // the pause between STOP and "continue recording" is shown honestly as a gap
         for part in ["Lücken", "noch nicht exportiert", "1 Marker", "Beispieldaten"] {
-            XCTAssertTrue(row.label.contains(part), "\(part) fehlt in: \(row.label)")
+            XCTAssertTrue(row.label.contains(part), "\(part) missing in: \(row.label)")
         }
         shot("06-liste")
 
@@ -65,14 +65,14 @@ final class E2ETests: XCTestCase {
         label("windowLabel", contains: "EKG 0:00")
         let top = trace.frame.minY
         trace.swipeUp()
-        XCTAssertLessThan(trace.frame.minY, top - 50, "die Seite scrollt nicht")
+        XCTAssertLessThan(trace.frame.minY, top - 50, "the page does not scroll")
         app.swipeDown()
         app.buttons["marker1"].tap()
         app.buttons["Exportieren (EDF+ und CSV)"].tap()
         see("✓ Exportiert", timeout: 30)
         for end in [".edf", ".csv", ".ereignisse.csv", ".sha256"] { // the app only wraps before the extension
             let name = "_Beispiel\u{200B}" + end
-            XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label ENDSWITH %@", name)).firstMatch.exists, "\(end) fehlt")
+            XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label ENDSWITH %@", name)).firstMatch.exists, "\(end) missing")
         }
         XCTAssertTrue(app.buttons["Teilen"].exists)
         app.swipeUp()
@@ -89,7 +89,7 @@ final class E2ETests: XCTestCase {
         app.buttons["Löschen"].tap()
         see("Schon exportiert", contains: true)
         shot("09-loeschen")
-        XCTAssertTrue(app.buttons["Abbrechen"].waitForExistence(timeout: 3), "Rückweg muss sichtbar sein")
+        XCTAssertTrue(app.buttons["Abbrechen"].waitForExistence(timeout: 3), "the way back must be visible")
         app.buttons["Abbrechen"].tap()
         app.buttons["Löschen"].tap()
         app.buttons["Endgültig löschen"].tap()
@@ -154,7 +154,7 @@ final class E2ETests: XCTestCase {
         see("✓ komplett · noch nicht exportiert")
         app.buttons["Exportieren (EDF+ und CSV)"].tap()
         see("Export läuft", contains: true)
-        XCTAssertFalse(app.buttons["Löschen"].isEnabled, "nicht löschen, während exportiert wird")
+        XCTAssertFalse(app.buttons["Löschen"].isEnabled, "delete must be disabled while exporting")
         shot("14-export-laeuft")
         see("⚠ Export gescheitert", timeout: 20)
         XCTAssertTrue(app.buttons["Noch einmal versuchen"].exists)
@@ -226,7 +226,7 @@ final class E2ETests: XCTestCase {
         let el = contains
             ? app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
             : app.staticTexts[text].firstMatch
-        XCTAssertTrue(el.waitForExistence(timeout: timeout), "„\(text)“ fehlt", file: file, line: line)
+        XCTAssertTrue(el.waitForExistence(timeout: timeout), "\"\(text)\" missing", file: file, line: line)
     }
 
     private func label(_ id: String, contains: String, timeout: TimeInterval = 10,
@@ -234,15 +234,15 @@ final class E2ETests: XCTestCase {
         let el = app.staticTexts[id].firstMatch
         let wait = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND label CONTAINS %@", contains), object: el)
         XCTAssertEqual(XCTWaiter().wait(for: [wait], timeout: timeout), .completed,
-                       "\(id) zeigt nicht „\(contains)“: \(el.exists ? el.label : "fehlt")", file: file, line: line)
+                       "\(id) does not show \"\(contains)\": \(el.exists ? el.label : "missing")", file: file, line: line)
     }
 
     /** The trace [id] reports how many values it draws. */
     private func values(_ id: String, atLeast: Int, file: StaticString = #filePath, line: UInt = #line) {
         let el = app.descendants(matching: .any)[id].firstMatch
-        XCTAssertTrue(el.waitForExistence(timeout: 10), "\(id) fehlt", file: file, line: line)
+        XCTAssertTrue(el.waitForExistence(timeout: 10), "\(id) missing", file: file, line: line)
         let n = Int((el.value as? String ?? "").split(separator: " ").first ?? "") ?? 0
-        XCTAssertGreaterThanOrEqual(n, atLeast, "zu wenig Werte in \(id)", file: file, line: line)
+        XCTAssertGreaterThanOrEqual(n, atLeast, "too few values in \(id)", file: file, line: line)
     }
 
     private func shot(_ name: String, prepare: () -> Void = {}) {
@@ -253,7 +253,7 @@ final class E2ETests: XCTestCase {
             let url = URL(fileURLWithPath: dir).appendingPathComponent(look)
             try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
             let image = XCUIScreen.main.screenshot().image
-            XCTAssertEqual(isDark(image), look == "dunkel", "\(name): Bild ist nicht \(look)")
+            XCTAssertEqual(isDark(image), look == "dunkel", "\(name): image is not \(look)")
             XCTAssertNoThrow(try image.pngData()?.write(to: url.appendingPathComponent("\(name).png")))
         }
         appearance("hell")
