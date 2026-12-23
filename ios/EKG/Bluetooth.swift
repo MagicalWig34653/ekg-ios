@@ -1,6 +1,7 @@
 import CoreBluetooth
 import EkgCore
 import Foundation
+import UIKit
 
 /**
  * iOS radio side of the Polar H10 (PMD); state and packets live in `H10Strap` from the shared core. Checked against
@@ -17,6 +18,7 @@ final class BleRadio: NSObject, H10Radio, CBCentralManagerDelegate, CBPeripheral
     private var data: CBCharacteristic?
     /// Released strap that still gets the stop command before the link goes down.
     private var leaving: CBPeripheral?
+    private var awake = UIBackgroundTaskIdentifier.invalid
 
     private static let service = CBUUID(string: PolarPmd.shared.SERVICE)
     private static let controlId = CBUUID(string: PolarPmd.shared.CONTROL)
@@ -49,6 +51,7 @@ final class BleRadio: NSObject, H10Radio, CBCentralManagerDelegate, CBPeripheral
         peripheral = nil
         control = nil
         data = nil
+        mayRest()
     }
 
     /// iOS keeps a pending attempt open without a time limit and wakes the app when the strap shows up.
@@ -80,6 +83,23 @@ final class BleRadio: NSObject, H10Radio, CBCentralManagerDelegate, CBPeripheral
         peripheral = p
         p.delegate = self
         central?.connect(p)
+        mayRest() // the open attempt wakes the app
+    }
+
+    /// With the screen off iOS suspends the app seconds after a Bluetooth event. While a link is being set up, or a new
+    /// attempt is still to come, nothing would wake it again: ask for time (about 30 s, longer than the core waits).
+    private func stayAwake() {
+        MainActor.assumeIsolated {
+            guard awake == .invalid else { return }
+            awake = UIApplication.shared.beginBackgroundTask(withName: "strap") { [weak self] in self?.mayRest() }
+        }
+    }
+
+    private func mayRest() {
+        guard awake != .invalid else { return }
+        let task = awake
+        awake = .invalid
+        MainActor.assumeIsolated { UIApplication.shared.endBackgroundTask(task) }
     }
 
     // MARK: Connection
@@ -95,20 +115,30 @@ final class BleRadio: NSObject, H10Radio, CBCentralManagerDelegate, CBPeripheral
 
     func centralManager(_ central: CBCentralManager, didConnect p: CBPeripheral) {
         guard p === peripheral else { return }
+        stayAwake()
         strap.onLinked(nowMs: AppModel.now())
         p.discoverServices([Self.service, Self.batteryService])
     }
 
     func centralManager(_ central: CBCentralManager, didFailToConnect p: CBPeripheral, error: Error?) {
-        if p === peripheral { strap.onLost() }
+        if p === peripheral { failed() }
     }
 
     func centralManager(_ central: CBCentralManager, didDisconnectPeripheral p: CBPeripheral, error: Error?) {
         // The callback for an attempt we cancelled ourselves can arrive after the new one: then another is already running
         guard p === peripheral, p.state == .disconnected else { return }
         // Reconnect right here: with the screen off iOS suspends the app again within seconds, but completes the attempt
-        // later. Only after a working stream; a strap that drops us during setup waits for the core's growing pauses.
-        if wanted && strap.streaming { central.connect(p) }
+        // later. Pointless only when the strap has forgotten the pairing.
+        if wanted && (error as? CBError)?.code != .peerRemovedPairingInformation {
+            central.connect(p)
+            mayRest()
+        }
+        lost()
+    }
+
+    /// Setup did not work out: the core tries again after its pause, the app has to live until then.
+    private func failed() {
+        stayAwake()
         lost()
     }
 
@@ -122,7 +152,7 @@ final class BleRadio: NSObject, H10Radio, CBCentralManagerDelegate, CBPeripheral
 
     func peripheral(_ p: CBPeripheral, didDiscoverServices error: Error?) {
         guard p === peripheral else { return }
-        guard p.services?.contains(where: { $0.uuid == Self.service }) == true else { return strap.onLost() }
+        guard p.services?.contains(where: { $0.uuid == Self.service }) == true else { return failed() }
         for s in p.services ?? [] {
             p.discoverCharacteristics(s.uuid == Self.service ? [Self.controlId, Self.dataId] : [Self.batteryLevel], for: s)
         }
@@ -136,13 +166,13 @@ final class BleRadio: NSObject, H10Radio, CBCentralManagerDelegate, CBPeripheral
         }
         control = s.characteristics?.first { $0.uuid == Self.controlId }
         data = s.characteristics?.first { $0.uuid == Self.dataId }
-        guard let control, data != nil else { return strap.onLost() }
+        guard let control, data != nil else { return failed() }
         p.setNotifyValue(true, for: control)
     }
 
     func peripheral(_ p: CBPeripheral, didUpdateNotificationStateFor c: CBCharacteristic, error: Error?) {
         guard p === peripheral else { return }
-        if let error { return failed(p, error) { p.setNotifyValue(true, for: c) } }
+        if let error { return refused(p, error) { p.setNotifyValue(true, for: c) } }
         if c.uuid == Self.controlId, let data {
             p.setNotifyValue(true, for: data)
         } else if c.uuid == Self.dataId {
@@ -159,16 +189,16 @@ final class BleRadio: NSObject, H10Radio, CBCentralManagerDelegate, CBPeripheral
     func peripheral(_ p: CBPeripheral, didWriteValueFor c: CBCharacteristic, error: Error?) {
         if p === leaving { return leave(p) }
         guard p === peripheral, let error else { return }
-        failed(p, error) { [weak self] in self?.startEcg(p) }
+        refused(p, error) { [weak self] in self?.startEcg(p) }
     }
 
     /**
      * The first time iOS may ask to pair, and the running operation fails with an encryption error. Like Polar's SDK, keep
      * the link and try again until the core gives up on the setup; hanging up would close the pairing dialog.
      */
-    private func failed(_ p: CBPeripheral, _ error: Error, retry: @escaping () -> Void) {
+    private func refused(_ p: CBPeripheral, _ error: Error, retry: @escaping () -> Void) {
         let code = (error as? CBATTError)?.code
-        guard code == .insufficientEncryption || code == .insufficientAuthentication else { return strap.onLost() }
+        guard code == .insufficientEncryption || code == .insufficientAuthentication else { return failed() }
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
             if let self, p === self.peripheral, p.state == .connected { retry() }
         }
@@ -182,7 +212,11 @@ final class BleRadio: NSObject, H10Radio, CBCentralManagerDelegate, CBPeripheral
         case Self.batteryLevel:
             if let percent = value.first { strap.onBattery(percent: Int32(percent)) }
         case Self.controlId:
-            strap.onControl(data: Self.kotlin(value))
+            switch strap.onControl(data: Self.kotlin(value)) {
+            case nil: break
+            case .started: mayRest() // from here on every packet wakes the app
+            default: failed()
+            }
         case Self.dataId:
             strap.onData(data: Self.kotlin(value), atMs: AppModel.now())
             MainActor.assumeIsolated { onData() }

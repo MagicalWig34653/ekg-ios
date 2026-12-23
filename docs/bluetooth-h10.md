@@ -14,8 +14,8 @@ August 2024, `documentation/KnownIssues.md`, iOS-Quelltext unter `sources/iOS/io
 | Antwort auf den Start | `F0 02 00 <Status>` auf dem Steuerkanal; 0 = gut, 6 = läuft schon | nicht gelesen: ein abgelehnter Start galt als „verbunden“, danach nie wieder ein Versuch | gelesen; bei Ablehnung neuer Versuch |
 | Gurt beendet den Strom | `01 <Messarten>` | nicht erkannt | gilt als Abbruch, neu verbinden |
 | EKG beenden | Die App muss den Strom beenden, sonst bleibt der H10 an, bis die Batterie leer ist | nie beendet, auch nicht beim Gurtwechsel | `03 00`, dann trennen: beim Gurtwechsel und im Hintergrund ohne Aufzeichnung |
-| Erstes Koppeln | Verbindung offen halten und wiederholen | Abbruch nach 10 s oder beim ersten Fehler, das Koppeln-Fenster ging zu | bis 45 s offen, Wiederholung alle 2 s |
-| Neu verbinden | Verbindungsversuche laufen bei iOS ohne Zeitlimit | alle 10 s abgebrochen und neu; beim Aufwachen aus dem Schlaf konnte die App die eben stehende Verbindung kappen | Versuch bleibt offen; nach einem Abriss sofort der nächste |
+| Erstes Koppeln | Verbindung offen halten und wiederholen | Abbruch nach 10 s oder beim ersten Fehler, das Koppeln-Fenster ging zu | bis 25 s offen, Wiederholung alle 2 s |
+| Neu verbinden | Verbindungsversuche laufen bei iOS ohne Zeitlimit | alle 10 s abgebrochen und neu; beim Aufwachen aus dem Schlaf konnte die App die eben stehende Verbindung kappen | Versuch bleibt offen; nach einem Abriss sofort der nächste; solange eine Verbindung aufgebaut wird, hält die App sich wach |
 | Verbunden, aber keine Werte | H10 sendet etwa alle 0,6 s | App wartete ohne Ende | nach 10 s Stille neu verbinden |
 | Suche | Schon verbundene Gurte senden keine Werbung mehr | der eigene, verbundene Gurt fehlte in der Suche („Kein Gurt gefunden“) | verbundene Gurte stehen sofort in der Liste |
 | Suche nach Bluetooth an | | Seite blieb auf „Bluetooth ist aus“, obwohl gesucht wurde | zeigt „Suche läuft …“ |
@@ -29,6 +29,8 @@ August 2024, `documentation/KnownIssues.md`, iOS-Quelltext unter `sources/iOS/io
 
 ## Bekannte Grenzen
 
+- Bleibt der Gurt verbunden, schickt aber nichts mehr, merkt die App das nur, solange sie wach ist, also mit ausgeschaltetem
+  Bildschirm unter Umständen erst beim Öffnen. Ein Abriss der Verbindung weckt sie dagegen immer.
 - Beendet iOS die App im Hintergrund (Speichermangel) oder wischt man sie weg, endet die Aufnahme; das Aufgezeichnete wird beim nächsten Start gerettet.
 - Die Zeitlage kommt aus der Uhr des iPhones, nicht aus dem Zeitstempel im Paket. Weicht der Takt des H10 von 130 Hz ab, kann bei sehr
   langen Aufnahmen eine kurze Lücke angezeigt werden, die keine ist. An einer langen echten Aufnahme prüfen.
