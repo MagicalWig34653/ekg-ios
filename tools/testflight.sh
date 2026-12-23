@@ -2,7 +2,7 @@
 # Signed release archive of the iPhone app and, on request, the upload to TestFlight (internal testing only).
 # Uses the Apple account that is signed in to Xcode; the first run registers the bundle ID de.linolaske.ekg.
 # Usage: sparsam tools/testflight.sh archive <build number>
-#        sparsam tools/testflight.sh upload     (uploads the last archive; needs the app record in App Store Connect)
+#        tools/testflight.sh upload     (last archive; refused without a release for exactly this archive, see upload-tor.py)
 # EKG_OUT_DIR: output folder (default ios/build/testflight), EKG_DERIVED_DATA: Xcode's build folder.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -23,9 +23,8 @@ archive)
   echo "Archive: $ARCHIVE (build $build)"
   ;;
 upload)
-  # the export copies with rsync from PATH; Homebrew's rsync breaks it ("Packaging: Copy failed")
-  export PATH="/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
-  xcodebuild -exportArchive -archivePath "$ARCHIVE" -exportOptionsPlist ios/ExportOptions.plist \
+  build=$(/usr/libexec/PlistBuddy -c "Print :ApplicationProperties:CFBundleVersion" "$ARCHIVE/Info.plist")
+  "$HOME/Development/orchestrator/tools/testflight-upload.sh" ekg-ios "$build" "$ARCHIVE" -- xcodebuild -exportArchive -archivePath "$ARCHIVE" -exportOptionsPlist ios/ExportOptions.plist \
     -exportPath "$OUT/export" -allowProvisioningUpdates
   ;;
 *)

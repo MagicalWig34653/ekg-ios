@@ -40,7 +40,7 @@ gh workflow run CI -R MagicalWig34653/ekg-ios
 tools/testflight.sh upload
 ```
 
-Hochladen erst nach Freigabe über das Upload-Tor und wenn der App-Eintrag in App Store Connect da ist (den legt Lino an).
+`upload` geht nur mit Freigabe des Upload-Tors für genau dieses Archiv. App-Eintrag in App Store Connect: „LAB EKG“ (6851349400), Gruppe „intern“.
 Text für „Was testen“: `docs/testflight/was-testen-de.txt`. Entscheidungen: `docs/entscheidungen.md`.
 
 ## Offen
