@@ -3,8 +3,8 @@ import EkgCore
 import Foundation
 
 /**
- * iOS radio side of the Polar H10 (PMD); state and packets live in `H10Strap` from the shared core. Built from
- * the documentation, not yet checked against a real strap.
+ * iOS radio side of the Polar H10 (PMD); state and packets live in `H10Strap` from the shared core. Checked against
+ * Polar's PMD specification and SDK (docs/bluetooth-h10.md), not yet against a real strap.
  */
 final class BleRadio: NSObject, H10Radio, CBCentralManagerDelegate, CBPeripheralDelegate {
     let id: UUID
@@ -15,6 +15,8 @@ final class BleRadio: NSObject, H10Radio, CBCentralManagerDelegate, CBPeripheral
     private var wanted = false
     private var control: CBCharacteristic?
     private var data: CBCharacteristic?
+    /// Released strap that still gets the stop command before the link goes down.
+    private var leaving: CBPeripheral?
 
     private static let service = CBUUID(string: PolarPmd.shared.SERVICE)
     private static let controlId = CBUUID(string: PolarPmd.shared.CONTROL)
@@ -27,6 +29,8 @@ final class BleRadio: NSObject, H10Radio, CBCentralManagerDelegate, CBPeripheral
         self.onData = onData
         super.init()
     }
+
+    // MARK: H10Radio
 
     func open() -> Bool {
         wanted = true
@@ -41,44 +45,91 @@ final class BleRadio: NSObject, H10Radio, CBCentralManagerDelegate, CBPeripheral
 
     func close() {
         wanted = false
-        if let p = peripheral { central?.cancelPeripheralConnection(p) }
+        if let p = peripheral, p !== leaving { central?.cancelPeripheralConnection(p) }
         peripheral = nil
+        control = nil
+        data = nil
+    }
+
+    /// iOS keeps a pending attempt open without a time limit and wakes the app when the strap shows up.
+    var connecting: Bool { peripheral?.state == .connecting }
+
+    /**
+     * Nobody needs the strap any more: stop the ECG, then disconnect. Otherwise the H10 stays on until its battery is
+     * empty (Polar, KnownIssues.md). Holds on to itself until that is done.
+     */
+    func release() {
+        if let p = peripheral, p.state == .connected, let control {
+            leaving = p
+            p.writeValue(Self.bytes(PolarPmd.shared.STOP_ECG), for: control, type: .withResponse)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.leave(p) }
+        }
+        strap.close()
+        close()
+    }
+
+    private func leave(_ p: CBPeripheral) {
+        guard leaving === p else { return }
+        leaving = nil
+        central?.cancelPeripheralConnection(p)
     }
 
     private func connect() {
+        if let leaving { leave(leaving) } // wanted again right away: finish the old link first
         guard let p = central?.retrievePeripherals(withIdentifiers: [id]).first else { return }
         peripheral = p
         p.delegate = self
         central?.connect(p)
     }
 
+    // MARK: Connection
+
     func centralManagerDidUpdateState(_ central: CBCentralManager) {
-        if central.state == .poweredOn { if wanted { connect() } } else if peripheral != nil { strap.onLost() }
+        if central.state == .poweredOn {
+            if wanted { connect() }
+        } else if peripheral != nil {
+            peripheral = nil // no longer valid once Bluetooth was off
+            lost()
+        }
     }
 
     func centralManager(_ central: CBCentralManager, didConnect p: CBPeripheral) {
+        guard p === peripheral else { return }
+        strap.onLinked(nowMs: AppModel.now())
         p.discoverServices([Self.service, Self.batteryService])
     }
 
-    func centralManager(_ central: CBCentralManager, didFailToConnect p: CBPeripheral, error: Error?) { strap.onLost() }
+    func centralManager(_ central: CBCentralManager, didFailToConnect p: CBPeripheral, error: Error?) {
+        if p === peripheral { strap.onLost() }
+    }
 
     func centralManager(_ central: CBCentralManager, didDisconnectPeripheral p: CBPeripheral, error: Error?) {
         // The callback for an attempt we cancelled ourselves can arrive after the new one: then another is already running
         guard p === peripheral, p.state == .disconnected else { return }
+        // Reconnect right here: with the screen off iOS suspends the app again within seconds, but completes the attempt
+        // later. Only after a working stream; a strap that drops us during setup waits for the core's growing pauses.
+        if wanted && strap.streaming { central.connect(p) }
+        lost()
+    }
+
+    /// The tick has to run now: in the background nothing else calls it.
+    private func lost() {
         strap.onLost()
-        // Kick the tick: in the background iOS keeps the app awake briefly now, and the core starts the new attempt in it
         MainActor.assumeIsolated { onData() }
     }
 
+    // MARK: Setup. Order: subscribe to the control channel, subscribe to the data channel, then start the ECG
+
     func peripheral(_ p: CBPeripheral, didDiscoverServices error: Error?) {
+        guard p === peripheral else { return }
         guard p.services?.contains(where: { $0.uuid == Self.service }) == true else { return strap.onLost() }
         for s in p.services ?? [] {
             p.discoverCharacteristics(s.uuid == Self.service ? [Self.controlId, Self.dataId] : [Self.batteryLevel], for: s)
         }
     }
 
-    // Order: subscribe to the control channel, subscribe to the data channel, then start the ECG
     func peripheral(_ p: CBPeripheral, didDiscoverCharacteristicsFor s: CBService, error: Error?) {
+        guard p === peripheral else { return }
         if s.uuid == Self.batteryService {
             if let c = s.characteristics?.first { p.readValue(for: c) }
             return
@@ -90,27 +141,63 @@ final class BleRadio: NSObject, H10Radio, CBCentralManagerDelegate, CBPeripheral
     }
 
     func peripheral(_ p: CBPeripheral, didUpdateNotificationStateFor c: CBCharacteristic, error: Error?) {
-        guard error == nil else { return strap.onLost() }
+        guard p === peripheral else { return }
+        if let error { return failed(p, error) { p.setNotifyValue(true, for: c) } }
         if c.uuid == Self.controlId, let data {
             p.setNotifyValue(true, for: data)
-        } else if c.uuid == Self.dataId, let control {
-            let start = PolarPmd.shared.START_ECG
-            p.writeValue(Data((0..<start.size).map { UInt8(bitPattern: start.get(index: $0)) }), for: control, type: .withResponse)
+        } else if c.uuid == Self.dataId {
+            startEcg(p)
         }
     }
 
-    func peripheral(_ p: CBPeripheral, didWriteValueFor c: CBCharacteristic, error: Error?) {
-        if error == nil { strap.onStreaming() } else { strap.onLost() }
+    private func startEcg(_ p: CBPeripheral) {
+        guard let control else { return }
+        p.writeValue(Self.bytes(PolarPmd.shared.START_ECG), for: control, type: .withResponse)
     }
 
+    /// Only says that the command arrived; whether the ECG runs is in the answer on the control channel.
+    func peripheral(_ p: CBPeripheral, didWriteValueFor c: CBCharacteristic, error: Error?) {
+        if p === leaving { return leave(p) }
+        guard p === peripheral, let error else { return }
+        failed(p, error) { [weak self] in self?.startEcg(p) }
+    }
+
+    /**
+     * The first time iOS may ask to pair, and the running operation fails with an encryption error. Like Polar's SDK, keep
+     * the link and try again until the core gives up on the setup; hanging up would close the pairing dialog.
+     */
+    private func failed(_ p: CBPeripheral, _ error: Error, retry: @escaping () -> Void) {
+        let code = (error as? CBATTError)?.code
+        guard code == .insufficientEncryption || code == .insufficientAuthentication else { return strap.onLost() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+            if let self, p === self.peripheral, p.state == .connected { retry() }
+        }
+    }
+
+    // MARK: Values
+
     func peripheral(_ p: CBPeripheral, didUpdateValueFor c: CBCharacteristic, error: Error?) {
-        guard error == nil, let value = c.value else { return }
-        if c.uuid == Self.batteryLevel, let percent = value.first { strap.onBattery(percent: Int32(percent)) }
-        guard c.uuid == Self.dataId else { return }
-        let bytes = KotlinByteArray(size: Int32(value.count))
-        for (i, b) in value.enumerated() { bytes.set(index: Int32(i), value: Int8(bitPattern: b)) }
-        strap.onData(data: bytes, atMs: AppModel.now())
-        MainActor.assumeIsolated { onData() }
+        guard p === peripheral, error == nil, let value = c.value else { return }
+        switch c.uuid {
+        case Self.batteryLevel:
+            if let percent = value.first { strap.onBattery(percent: Int32(percent)) }
+        case Self.controlId:
+            strap.onControl(data: Self.kotlin(value))
+        case Self.dataId:
+            strap.onData(data: Self.kotlin(value), atMs: AppModel.now())
+            MainActor.assumeIsolated { onData() }
+        default: break
+        }
+    }
+
+    private static func bytes(_ k: KotlinByteArray) -> Data {
+        Data((0..<k.size).map { UInt8(bitPattern: k.get(index: $0)) })
+    }
+
+    private static func kotlin(_ d: Data) -> KotlinByteArray {
+        let k = KotlinByteArray(size: Int32(d.count))
+        for (i, b) in d.enumerated() { k.set(index: Int32(i), value: Int8(bitPattern: b)) }
+        return k
     }
 }
 
@@ -131,6 +218,7 @@ final class StrapScanner: NSObject, ObservableObject, CBCentralManagerDelegate {
     private var central: CBCentralManager?
     private var timeout: Task<Void, Never>?
     private let fake: String?
+    private static let heartRate = CBUUID(string: "180D")
 
     init(fake: String?) {
         self.fake = fake
@@ -154,7 +242,12 @@ final class StrapScanner: NSObject, ObservableObject, CBCentralManagerDelegate {
         guard let central else { return }
         switch central.state {
         case .poweredOn:
-            central.scanForPeripherals(withServices: nil)
+            state = straps.isEmpty ? .searching : .found
+            // A strap that is already connected (our own link or another app) no longer advertises
+            for p in central.retrieveConnectedPeripherals(withServices: [Self.heartRate]) { add(p.identifier, p.name ?? "") }
+            // The name can be missing in the first report of a strap
+            central.scanForPeripherals(withServices: nil, options: [CBCentralManagerScanOptionAllowDuplicatesKey: true])
+            timeout?.cancel()
             timeout = Task { [weak self] in
                 try? await Task.sleep(for: .seconds(10))
                 guard !Task.isCancelled, let self, self.straps.isEmpty else { return }
@@ -175,11 +268,13 @@ final class StrapScanner: NSObject, ObservableObject, CBCentralManagerDelegate {
                                     advertisementData: [String: Any], rssi RSSI: NSNumber) {
         let name = (advertisementData[CBAdvertisementDataLocalNameKey] as? String) ?? p.name ?? ""
         let id = p.identifier
-        MainActor.assumeIsolated {
-            guard name.hasPrefix("Polar H10"), !straps.contains(where: { $0.id == id }) else { return }
-            straps.append(FoundStrap(id: id, name: name))
-            state = .found
-        }
+        MainActor.assumeIsolated { add(id, name) }
+    }
+
+    private func add(_ id: UUID, _ name: String) {
+        guard name.hasPrefix("Polar H10"), !straps.contains(where: { $0.id == id }) else { return }
+        straps.append(FoundStrap(id: id, name: name))
+        state = .found
     }
 
     /** Debug build only (launch argument -bt): states for the screenshots the simulator cannot produce. */

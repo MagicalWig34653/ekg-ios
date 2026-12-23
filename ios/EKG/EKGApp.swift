@@ -3,6 +3,7 @@ import SwiftUI
 @main
 struct EKGApp: App {
     @StateObject private var model = AppModel()
+    @Environment(\.scenePhase) private var phase
 
     init() {
         #if DEBUG
@@ -13,6 +14,9 @@ struct EKGApp: App {
     var body: some Scene {
         WindowGroup {
             RootView().environmentObject(model)
+        }
+        .onChange(of: phase) { _, next in
+            if next != .inactive { model.setBackground(next == .background) }
         }
     }
 }

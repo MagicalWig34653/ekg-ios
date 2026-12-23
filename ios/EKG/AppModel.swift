@@ -40,6 +40,9 @@ final class AppModel: ObservableObject {
     private var replay: ReplayH10?
     private var ble: BleRadio?
     private var timer: Timer?
+    private var inBackground = false
+    /// In the background with nothing to record: the strap is released and nothing runs until the app is back.
+    private var resting = false
 
     var recording: Bool { field.map { $0.kind != .off } ?? false }
     var activeId: String? { engine.activeId }
@@ -95,12 +98,12 @@ final class AppModel: ObservableObject {
         if case let .h10(id, _) = choice {
             replay = nil
             if ble?.id != id {
-                ble?.strap.close()
+                ble?.release()
                 ble = BleRadio(id: id) { [weak self] in self?.tick() }
             }
             return ble!.strap
         }
-        ble?.strap.close()
+        ble?.release()
         ble = nil
         if replay == nil {
             let source: SampleSource = choice == .mitbih ? MitBihSource() :
@@ -112,9 +115,16 @@ final class AppModel: ObservableObject {
 
     /** Drives replay and core; also called from every Bluetooth packet (no tick runs in the background). */
     private func tick() {
-        guard engine != nil else { return }
+        guard engine != nil, !resting else { return }
         replay?.pump(nowMs: AppModel.now())
         engine.tick()
+        if inBackground { // nothing to draw; without a recording let go of the strap, or it never switches off
+            if engine.activeId == nil {
+                resting = true
+                ble?.release()
+            }
+            return
+        }
         let f = engine.field()
         let stopped = recording && f.kind == .off
         field = f
@@ -124,6 +134,17 @@ final class AppModel: ObservableObject {
         let k = engine.recentSamples(seconds: 6)
         live = (0..<k.size).map { k.get(index: $0) }
         if stopped { refreshList() } // the 5 minutes of "continue recording" have run out
+    }
+
+    /** Screen off or another app: a running recording goes on, everything else pauses. */
+    func setBackground(_ background: Bool) {
+        guard background != inBackground else { return }
+        inBackground = background
+        if resting && !background {
+            resting = false
+            engine.applySettings() // connect again at once
+        }
+        tick()
     }
 
     func acceptNotice() {

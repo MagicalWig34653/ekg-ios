@@ -116,6 +116,26 @@ final class E2ETests: XCTestCase {
         shot("11-detail-luecke")
     }
 
+    /** Leaving the app: idle lets go of the strap and comes back by itself, a recording is still running afterwards. */
+    func testBackgroundAndReturn() {
+        launch("-reset")
+        app.buttons["Verstanden"].tap()
+        see("● Kontakt gut", timeout: 30)
+        background(seconds: 4)
+        label("strapState", contains: "Beispieldaten bereit")
+        see("● Kontakt gut", timeout: 30)
+
+        app.buttons["Aufzeichnung starten"].tap()
+        label("headline", contains: "Kontakt gut", timeout: 30)
+        background(seconds: 4)
+        XCTAssertTrue(app.buttons["STOPP"].waitForExistence(timeout: 5), "the recording must still be running")
+        label("headline", contains: "Kontakt gut", timeout: 30)
+        stop()
+        tab("Aufzeichnungen")
+        XCTAssertTrue(app.buttons["recording"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.buttons.matching(identifier: "recording").count, 1)
+    }
+
     func testKilledWhileRecordingIsRecovered() {
         launch("-reset")
         app.buttons["Verstanden"].tap()
@@ -207,6 +227,13 @@ final class E2ETests: XCTestCase {
         app = XCUIApplication()
         app.launchArguments = args
         app.launch()
+    }
+
+    private func background(seconds: TimeInterval) {
+        XCUIDevice.shared.press(.home)
+        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 10) || app.state == .runningBackgroundSuspended)
+        Thread.sleep(forTimeInterval: seconds)
+        app.activate()
     }
 
     private func tab(_ name: String) {

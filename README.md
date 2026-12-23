@@ -6,7 +6,7 @@ iPhone-App (SwiftUI) zum Aufzeichnen mit dem Polar H10. Privat, nichts veröffen
 
 Dateiformat (Journal, Export, H10-Pakete), Ablauf und Testdaten (MIT-BIH) gibt es **nur** in
 [`ekg-karoo`](https://github.com/MagicalWig34653/ekg-karoo) unter `core/`. Dieses Repo bindet es als Submodul
-`karoo/` auf einen festen Commit ein. Entscheidungen: `karoo/docs/entscheidungen.md`.
+`karoo/` auf einen festen Commit ein. Entscheidungen dazu: `karoo/docs/entscheidungen.md`.
 
 Neuen Kern übernehmen: `git -C karoo fetch && git -C karoo checkout <commit>`, testen, committen.
 
@@ -33,10 +33,20 @@ gh variable set KAROO_KEY_SET -R MagicalWig34653/ekg-ios -b true
 gh workflow run CI -R MagicalWig34653/ekg-ios
 ```
 
+## TestFlight (nur intern)
+
+```
+~/Development/orchestrator/tools/sparsam tools/testflight.sh archive <Build-Nummer>
+tools/testflight.sh upload
+```
+
+Hochladen erst nach Freigabe über das Upload-Tor und wenn der App-Eintrag in App Store Connect da ist (den legt Lino an).
+Text für „Was testen“: `docs/testflight/was-testen-de.txt`. Entscheidungen: `docs/entscheidungen.md`.
+
 ## Offen
 
-- Nichts auf einem echten iPhone und nichts am H10 geprüft (Suche, Verbinden, Aufzeichnen bei ausgeschaltetem Bildschirm).
+- Nichts auf einem echten iPhone und nichts am H10 geprüft. Der Bluetooth-Weg ist gegen die Polar-Doku abgeglichen, was am Gurt
+  zu prüfen bleibt, steht in `docs/bluetooth-h10.md`.
 - Vorgetäuscht nur im Debug-Bau (`ios/EKG/DebugOptions.swift`): Bluetooth-Zustände, gefundener Gurt, Gurtverlust,
   gescheiterter und langsamer Export, hell/dunkel.
 - Größte Schriftstufen und VoiceOver nicht geprüft.
-- Für den App Store fehlen Datenschutz-Manifest (`PrivacyInfo.xcprivacy`) und App-Eintrag (`de.linolaske.ekg`).
