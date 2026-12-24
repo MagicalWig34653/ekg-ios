@@ -1,0 +1,179 @@
+import XCTest
+
+/**
+ * The Live Activity, used from outside the app: lock screen and Dynamic Island of the simulator (SpringBoard), with the
+ * replayed sample data.
+ */
+extension E2ETests {
+    private var springboard: XCUIApplication { XCUIApplication(bundleIdentifier: "com.apple.springboard") }
+
+    /** Time, pulse and contact with the screen locked; marker and stop from there land in the same recording. */
+    func testLockScreenShowsTheRecordingAndItsKeysWork() {
+        launch("-reset", "-askNotifications")
+        app.buttons["Verstanden"].tap()
+        label("displayRight", contains: "Kontakt gut", timeout: 30)
+        app.buttons["Aufzeichnung starten"].tap()
+        answerNotifications(allow: false) // denied: everything else has to work all the same
+        label("displayPulse", contains: "72", timeout: 20)
+        shot("40-app-pulse")
+
+        XCUIDevice.shared.press(.home)
+        Thread.sleep(forTimeInterval: 3)
+        systemShot("41-island")
+
+        lock()
+        onLockScreen("Aufzeichnung läuft")
+        onLockScreen("Kontakt gut")
+        onLockScreen("Puls 72")
+        systemShot("42-lock-running")
+
+        key("Marker setzen").tap()
+        XCTAssertTrue(key("Marker setzen · 1").waitForExistence(timeout: 8), "the marker does not arrive")
+
+        key("Stopp").tap()
+        XCTAssertTrue(key("Stopp bestätigen").waitForExistence(timeout: 8), "one tap must ask, not stop")
+        systemShot("43-lock-confirm")
+        XCTAssertTrue(key("Stopp").waitForExistence(timeout: 12), "without a second tap the recording keeps running")
+        onLockScreen("Aufzeichnung läuft")
+
+        key("Stopp").tap()
+        XCTAssertTrue(key("Stopp bestätigen").waitForExistence(timeout: 8))
+        key("Stopp bestätigen").tap()
+        onLockScreen("Gespeichert")
+        onLockScreen("1 Marker")
+        systemShot("44-lock-saved")
+
+        unlock()
+        app.activate()
+        XCTAssertTrue(app.buttons["Fertig"].waitForExistence(timeout: 10), "the app has not stopped the same recording")
+        app.buttons["Fertig"].tap()
+        let row = app.buttons["recording"]
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        XCTAssertEqual(app.buttons.matching(identifier: "recording").count, 1)
+        XCTAssertTrue(row.label.contains("1 Marker"), row.label)
+    }
+
+    /** A lost strap: shown with its duration, one notification after 30 s, then back; pulse off takes the pulse away. */
+    func testLockScreenShowsStrapLossNotifiesOnceAndCanHidePulse() {
+        launch("-reset", "-askNotifications", "-outage", "12-62")
+        app.buttons["Verstanden"].tap()
+        app.buttons["Aufzeichnung starten"].tap()
+        let started = Date()
+        answerNotifications(allow: true)
+        lock()
+        onLockScreen("Gurt verloren", timeout: 40)
+        onLockScreen("Puls unbekannt")
+        let notification = springboard.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS %@", "Seit 30 s kein Signal")).firstMatch
+        XCTAssertFalse(notification.exists, "not before 30 s")
+        XCTAssertTrue(notification.waitForExistence(timeout: 60), "no notification about the lost strap")
+        XCTAssertGreaterThan(Date().timeIntervalSince(started), 40, "the notification came too early")
+        systemShot("45-lock-strap-lost")
+        onLockScreen("Aufzeichnung läuft", timeout: 60)
+        onLockScreen("Puls 72", timeout: 20)
+        XCTAssertFalse(notification.exists, "the old warning stays after the strap is back")
+
+        unlock()
+        app.activate()
+        app.buttons["strapKey"].tap()
+        let toggle = app.switches["Puls auf dem Sperrbildschirm"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        XCTAssertEqual(toggle.value as? String, "1", "on by default")
+        toggle.switches.firstMatch.tap()
+        XCTAssertEqual(toggle.value as? String, "0")
+        shot("46-pulse-switch")
+        app.buttons["Schließen"].tap()
+        XCUIDevice.shared.press(.home)
+        Thread.sleep(forTimeInterval: 3)
+        systemShot("47-island-without-pulse")
+        lock()
+        onLockScreen("Aufzeichnung läuft")
+        XCTAssertTrue(lockText("Puls").waitForNonExistence(timeout: 10), "the pulse is still shown")
+        systemShot("48-lock-without-pulse")
+        unlock()
+        app.activate()
+        stop()
+    }
+
+    /** iOS refuses or ends the display: the recording goes on. */
+    func testRecordingGoesOnWithoutTheDisplay() {
+        for flags in [["-activityRefused"], ["-activityEndsAfter", "3"]] {
+            launch(["-reset"] + flags)
+            app.buttons["Verstanden"].tap()
+            app.buttons["Aufzeichnung starten"].tap()
+            Thread.sleep(forTimeInterval: 8)
+            XCTAssertTrue(app.buttons["Stopp"].exists, "\(flags): the recording must still be running")
+            lock()
+            XCTAssertFalse(lockText("Aufzeichnung läuft").waitForExistence(timeout: 3), "\(flags): there is still a display")
+            unlock()
+            app.activate()
+            app.buttons["Marker setzen"].tap()
+            stop()
+            XCTAssertTrue(app.buttons["recording"].waitForExistence(timeout: 5))
+            app.terminate()
+        }
+    }
+
+    /** The app is killed while recording: the display must not go on claiming that it records. */
+    func testNoRunningDisplayAfterACrash() {
+        launch("-reset")
+        app.buttons["Verstanden"].tap()
+        app.buttons["Aufzeichnung starten"].tap()
+        label("displayRight", contains: "Kontakt gut", timeout: 30)
+        lock()
+        onLockScreen("Aufzeichnung läuft")
+        app.terminate()
+        onLockScreen("Stand unbekannt", timeout: 120)
+        XCTAssertFalse(lockText("Aufzeichnung läuft").exists)
+        systemShot("49-lock-after-crash")
+        unlock()
+        launch()
+        Thread.sleep(forTimeInterval: 3)
+        lock()
+        XCTAssertFalse(lockText("Stand unbekannt").waitForExistence(timeout: 3), "the old display is still there")
+        unlock()
+    }
+
+    // MARK: SpringBoard
+
+    private func lock() {
+        XCUIDevice.shared.perform(NSSelectorFromString("pressLockButton"))
+        Thread.sleep(forTimeInterval: 1)
+        XCUIDevice.shared.press(.home) // wakes to the lock screen
+        Thread.sleep(forTimeInterval: 2)
+        allowLiveActivity()
+    }
+
+    private func unlock() {
+        XCUIDevice.shared.press(.home)
+        Thread.sleep(forTimeInterval: 1)
+    }
+
+    /** iOS asks on the lock screen, the first time, whether this app may go on showing activities. */
+    private func allowLiveActivity() {
+        for name in ["Erlauben", "Immer erlauben", "Allow", "Always Allow"] where springboard.buttons[name].exists {
+            springboard.buttons[name].tap()
+            return
+        }
+    }
+
+    private func answerNotifications(allow: Bool) {
+        let button = springboard.alerts.buttons[allow ? "Erlauben" : "Nicht erlauben"]
+        XCTAssertTrue(button.waitForExistence(timeout: 10), "no question about notifications")
+        button.tap()
+    }
+
+    private func lockText(_ text: String) -> XCUIElement {
+        springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+    }
+
+    private func onLockScreen(_ text: String, timeout: TimeInterval = 15, file: StaticString = #filePath, line: UInt = #line) {
+        if !lockText(text).waitForExistence(timeout: timeout) {
+            print(springboard.debugDescription)
+            systemShot("99-lock-missing")
+            XCTFail("not on the lock screen: \(text)", file: file, line: line)
+        }
+    }
+
+    private func key(_ label: String) -> XCUIElement { springboard.buttons[label].firstMatch }
+}

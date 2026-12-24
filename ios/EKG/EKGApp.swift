@@ -2,10 +2,14 @@ import SwiftUI
 
 @main
 struct EKGApp: App {
-    @StateObject private var model = AppModel()
+    @StateObject private var model: AppModel
     @Environment(\.scenePhase) private var phase
 
     init() {
+        // made here, not on the first screen: a key of the Live Activity may start the app without showing one
+        let model = AppModel()
+        _model = StateObject(wrappedValue: model)
+        RecordingRemote.handler = { await model.remote($0) }
         // Apple's bar with its own glass and selection; only the colours of the active item: orange symbol, label in text colour
         let bar = UITabBarAppearance()
         bar.configureWithDefaultBackground()
@@ -21,6 +25,7 @@ struct EKGApp: App {
         WindowGroup {
             RootView().environmentObject(model).environmentObject(model.live)
                 .preferredColorScheme(model.debug.look) // nil outside the UI tests: the system decides
+                .onOpenURL { _ in model.showRecordings() } // "In der App ansehen" on the lock screen
         }
         .onChange(of: phase) { _, next in
             if next != .inactive { model.setBackground(next == .background) }

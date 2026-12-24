@@ -65,7 +65,8 @@ struct RecordView: View {
     private func display(_ f: Field) -> some View {
         let contact = ContactText(model.contact)
         return DisplayPanel(left: status, right: contact.text, rightColor: contact.color, big: model.clock,
-                            bigLabel: "Dauer \(model.clock)") {
+                            bigLabel: "Dauer \(model.clock)",
+                            pulse: model.stage == .stopped ? nil : live.pulse.map(String.init) ?? "--") {
             switch model.stage {
             case .ready:
                 DisplayPair(left: model.choice.isExample ? model.choice.name

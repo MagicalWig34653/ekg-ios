@@ -29,6 +29,7 @@ final class LiveValues: ObservableObject {
     @Published fileprivate(set) var linked = false
     @Published fileprivate(set) var contact: ContactState?
     @Published fileprivate(set) var battery: Int?
+    @Published fileprivate(set) var pulse: Int?
 }
 
 /** The app: one `EkgEngine` from the shared core, a tick and the chosen strap. All on the main thread. */
@@ -53,6 +54,7 @@ final class AppModel: ObservableObject {
     private(set) var linked: Bool { get { live.linked } set { live.linked = newValue } }
     private(set) var contact: ContactState? { get { live.contact } set { live.contact = newValue } }
     private(set) var battery: Int? { get { live.battery } set { live.battery = newValue } }
+    private(set) var pulse: Int? { get { live.pulse } set { live.pulse = newValue } }
 
     let recordingsDir: URL
     let exportDir: URL
@@ -72,6 +74,9 @@ final class AppModel: ObservableObject {
     private var keepGoing = false
     private var hapticWatch = HapticWatch()
     private var previews: [String: Preview] = [:]
+    private let outside: LiveActivityCenter
+    /// Since when the strap has been away, while a recording runs.
+    private var lostSince: Date?
 
     var recording: Bool { field.map { $0.kind != .off } ?? false }
     var activeId: String? { engine.activeId }
@@ -111,6 +116,7 @@ final class AppModel: ObservableObject {
         values.isExcludedFromBackup = true
         try? dir.setResourceValues(values)
         recordingsDir = dir
+        outside = LiveActivityCenter(refused: debug.activityRefused, endsAfter: debug.activityEndsAfter)
         if let path = debug.hapticLog { Haptics.record(into: path) }
         if debug.brokenFile { try? Data("broken".utf8).write(to: dir.appendingPathComponent("20261220-083000.journal")) }
 
@@ -171,12 +177,11 @@ final class AppModel: ObservableObject {
         guard engine != nil, !resting else { return }
         replay?.pump(nowMs: AppModel.now())
         engine.tick()
-        if inBackground { // nothing to draw; without a recording let go of the strap, or it never switches off
-            if engine.activeId == nil {
-                resting = true
-                ble?.release()
-                hapticWatch.startOver() // let go on purpose: connecting again is no recovery from a loss
-            }
+        if inBackground && engine.activeId == nil { // without a recording let go of the strap, or it never switches off
+            resting = true
+            ble?.release()
+            hapticWatch.startOver() // let go on purpose: connecting again is no recovery from a loss
+            outside.show(nil, example: choice.isExample)
             return
         }
         let f = engine.field()
@@ -184,16 +189,77 @@ final class AppModel: ObservableObject {
         field = f
         linked = engine.linked()
         contact = engine.contactState()
+        pulse = engine.pulse()?.intValue
         battery = choice.isExample ? nil : ble?.strap.batteryPercent?.intValue // sample data have no strap, so no battery either
         if f.kind != .stopArmed { keepGoing = false }
+        showOutside()
+        if stopped { refreshList() } // the 5 minutes of "continue recording" have run out
+        if inBackground { return } // nothing to draw
         if f.kind != .stopped { // a torn-off strip stays as it is
             let now = AppModel.now()
             paper.update(recent: recent(), time: Double(now) / 1000) { [indexer, paperStart] count in
                 Int(indexer.place(msSinceOrigin: now - paperStart, count: Int32(count)))
             }
         }
-        if stopped { refreshList() } // the 5 minutes of "continue recording" have run out
         signalChanges(f)
+    }
+
+    /// Live Activity and warning about a lost strap, from the same state of the core as the screen.
+    private func showOutside() {
+        let silent = engine.silentSeconds()
+        if stage != .ready, stage != .stopped, silent > 0, contact != .checking {
+            if lostSince == nil {
+                lostSince = Date() - Double(silent)
+                outside.strapLost(secondsAgo: Double(silent))
+            }
+        } else if lostSince != nil {
+            lostSince = nil
+            outside.strapBack()
+        }
+        outside.show(shownOutside, example: choice.isExample)
+    }
+
+    private var shownOutside: RecordingAttributes.ContentState? {
+        let start = Date(timeIntervalSince1970: Double(startedAt) / 1000)
+        switch stage {
+        case .ready: return nil
+        case .stopped: return .init(status: .saved, start: start, saved: clock, markers: markerCount)
+        case .running, .asking:
+            return .init(status: lostSince == nil ? .running : .lost, start: start, lostSince: lostSince,
+                         contact: contact == .good ? .good : contact == .poor ? .poor : contact == .checking ? .checking : nil,
+                         pulse: pulse, showsPulse: UserDefaults.standard.object(forKey: "lockScreenPulse") as? Bool ?? true,
+                         markers: markerCount, asking: stage == .asking)
+        }
+    }
+
+    /// A key on the lock screen or in the island: the same recording, and the same two taps to stop.
+    func remote(_ command: RecordingRemote.Command) async {
+        tick() // the app may have been asleep: first the current state
+        if stage == .running || stage == .asking {
+            switch command {
+            case .marker: marker()
+            case .stop:
+                stopTap()
+                if stage == .asking { expireQuestion() }
+            }
+        }
+        await outside.written()
+    }
+
+    /// The question expires after 5 s; in the background only a packet would tell, and none comes without the strap.
+    private func expireQuestion() {
+        let awake = UIApplication.shared.beginBackgroundTask(withName: "question")
+        Task {
+            try? await Task.sleep(for: .seconds(5.3))
+            tick()
+            await outside.written()
+            UIApplication.shared.endBackgroundTask(awake)
+        }
+    }
+
+    func showRecordings() {
+        opened = []
+        tab = .list
     }
 
     /// Strap, contact and storage warning as haptics, once per change.
@@ -212,6 +278,7 @@ final class AppModel: ObservableObject {
     func setBackground(_ background: Bool) {
         guard background != inBackground else { return }
         inBackground = background
+        if !background { outside.retry() }
         if resting && !background {
             resting = false
             engine.applySettings() // connect again at once
@@ -257,6 +324,7 @@ final class AppModel: ObservableObject {
         do {
             try engine.startManual()
             Haptics.app.signal(.recordingStarted)
+            if !debug.noPermissionPrompt { LiveActivityCenter.askToNotify() }
             startedAt = AppModel.now()
             markerCount = 0
             justFinished = nil
