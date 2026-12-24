@@ -23,7 +23,7 @@ struct ListView: View {
             }
             .background(DeviceBody())
             .toolbar(.hidden, for: .navigationBar)
-            .navigationDestination(for: String.self) { id in DetailView(id: id) }
+            .navigationDestination(for: String.self) { id in DetailView(id: id).toolbar(.hidden, for: .tabBar) }
             .onAppear { model.refreshList() }
         }
     }

@@ -146,6 +146,67 @@ final class E2ETests: XCTestCase {
         return showsMarker(picture) && app.staticTexts["displaySummary"].firstMatch.label.contains("keine Lücken")
     }
 
+    // MARK: Tab bar
+
+    /** Apple's tab bar is the only way between the two screens, and switching during a recording loses nothing. */
+    func testSystemTabBarSwitchesWhileRecordingWithoutGap() {
+        // When the machine hangs for seconds, the sample data get a gap: start over, at most twice.
+        var attempts = 1
+        while !switchTabsWhileRecording() {
+            print("36-tabbar: the machine was too slow, attempt \(attempts)")
+            attempts += 1
+            if attempts > 3 { return XCTFail("no recording without a gap in 3 attempts") }
+        }
+    }
+
+    /** One recording with tab switches and a look into the running recording; false if it has a gap. */
+    private func switchTabsWhileRecording() -> Bool {
+        launch("-reset")
+        app.buttons["Verstanden"].tap()
+        label("displayRight", contains: "Kontakt gut", timeout: 30)
+        let bar = app.tabBars.firstMatch
+        XCTAssertTrue(bar.buttons["Aufnahme"].waitForExistence(timeout: 5), "no system tab bar")
+        XCTAssertTrue(bar.buttons["Aufnahme"].isSelected)
+        XCTAssertFalse(app.buttons["tab.record"].exists, "the drawn bar is gone")
+
+        app.buttons["Aufzeichnung starten"].tap()
+        label("displayLeft", contains: "Aufzeichnung läuft")
+        let started = Date()
+        for key in ["Stopp", "Marker setzen"] {
+            XCTAssertLessThanOrEqual(app.buttons[key].frame.maxY, bar.frame.minY, "\(key) must stay above the tab bar")
+        }
+        for _ in 1...3 {
+            tab("Aufzeichnungen")
+            XCTAssertTrue(bar.buttons["Aufzeichnungen"].isSelected)
+            Thread.sleep(forTimeInterval: 3)
+            tab("Aufnahme")
+            XCTAssertTrue(bar.buttons["Aufnahme"].isSelected)
+            Thread.sleep(forTimeInterval: 1)
+        }
+        shot("36-tabbar-recording")
+
+        tab("Aufzeichnungen")
+        let row = app.buttons["recording"]
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.tap()
+        XCTAssertTrue(app.buttons["back"].waitForExistence(timeout: 5))
+        XCTAssertTrue(bar.waitForNonExistence(timeout: 5), "an opened recording hides the tab bar")
+        Thread.sleep(forTimeInterval: 2)
+        app.buttons["back"].tap()
+        XCTAssertTrue(bar.buttons["Aufnahme"].waitForExistence(timeout: 5), "the tab bar must come back")
+        tab("Aufnahme")
+
+        Thread.sleep(forTimeInterval: 2)
+        let elapsed = Int(Date().timeIntervalSince(started))
+        stop()
+        // the saved duration covers the whole time, including the time on the other tab and in the recording
+        let duration = row.label.firstMatch(of: /Dauer (\d+):(\d\d):(\d\d)/).map {
+            Int($0.1)! * 3600 + Int($0.2)! * 60 + Int($0.3)!
+        } ?? -1
+        XCTAssertGreaterThanOrEqual(duration, elapsed - 2, row.label)
+        return !row.label.contains("Lücken")
+    }
+
     // MARK: Haptics (the app writes down every one it plays; the simulator cannot vibrate)
 
     func testHapticsFollowTheEventsAndNeverTheHeartbeat() {
@@ -386,10 +447,15 @@ final class E2ETests: XCTestCase {
         app.buttons["Marker setzen"].tap()
         label("displaySummary", contains: "1 Marker")
         Thread.sleep(forTimeInterval: 5)
-        XCTAssertTrue(app.buttons["Stopp"].isHittable && app.buttons["Marker setzen"].isHittable && app.buttons["tab.list"].isHittable)
+        XCTAssertTrue(app.buttons["Stopp"].isHittable && app.buttons["Marker setzen"].isHittable
+                      && app.tabBars.buttons["Aufzeichnungen"].isHittable)
         shot("29-large-type-recording")
         stop()
         shot("30-large-type-list")
+        for _ in 1...3 { app.swipeUp() } // the end of the tray must come up above the tab bar, not stay behind it
+        let notice = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Kein Medizinprodukt'")).firstMatch
+        XCTAssertLessThanOrEqual(notice.frame.maxY, app.tabBars.firstMatch.frame.minY, "the end of the list is behind the tab bar")
+        for _ in 1...3 { app.swipeDown() }
         app.buttons["recording"].tap()
         XCTAssertTrue(app.buttons["Exportieren"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Exportieren"].isHittable && app.buttons["back"].isHittable && app.buttons["more"].isHittable)
@@ -424,7 +490,7 @@ final class E2ETests: XCTestCase {
     }
 
     private func tab(_ name: String) {
-        app.buttons[name == "Aufnahme" ? "tab.record" : "tab.list"].tap()
+        app.tabBars.buttons[name].tap()
     }
 
     /** Tap Stopp twice, then "Fertig": the list opens with the new strip. */

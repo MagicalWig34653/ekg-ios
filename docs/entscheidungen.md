@@ -19,7 +19,7 @@ Helles Gerätegehäuse mit erhabenen Tasten, schwarze Punktanzeige, laufendes Sc
 | Datum | Entscheidung | Grund |
 |---|---|---|
 | 23.12.2026 | Schriften B612 (Papier) und Doto Black (Ziffern) liegen in der App, dazu beide OFL-Texte in `ios/EKG/Fonts/` | gehören zur Gestaltung; die Lizenz verlangt den Text dabei |
-| 23.12.2026 | Eigene Tab-Leiste statt der des Systems | die Systemleiste färbt sich nach dem Inhalt darunter, auf Papier und Gehäuse schwankt so der Kontrast |
+| 24.12.2026 | Die Tab-Leiste ist die des Systems (ersetzt die nachgebaute vom 23.12.): Beschriftung in Textfarbe, nur das aktive Symbol orange, sonst nichts Eigenes; der Platz darunter kommt aus der Safe Area, in einer geöffneten Aufzeichnung ist sie ausgeblendet | Linos Wunsch; Glas, Auswahl und Bedienungshilfen macht das System |
 | 23.12.2026 | Das Papier läuft gleichmäßig, rund 0,85 s hinter dem Signal (`LivePaper`) | der H10 schickt Werte in Paketen; ohne Vorrat würde die Kurve ruckeln. Gespeichert wird weiter jedes Paket sofort |
 | 23.12.2026 | Ausfälle bleiben auf dem Papier so lang, wie sie waren, gestrichelt und beschriftet | eine zusammengeschobene Kurve sähe wie ein lückenloses EKG aus |
 | 23.12.2026 | Bei „Start“ und „Weiter aufzeichnen“ kommt frisches Papier | alles auf dem laufenden Streifen gehört zu dieser Aufzeichnung |

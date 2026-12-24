@@ -26,8 +26,6 @@ enum Palette {
     static let line = dynamic(0x00000033, 0xFFFFFF30)
     static let rim = dynamic(0xFFFFFF99, 0xFFFFFF20)
     static let hole = dynamic(0x83868DFF, 0x050506FF)
-    static let glass = dynamic(0xF4F5F6D9, 0x2B2C2FE0)
-    static let selected = dynamic(0xD5D8DCFF, 0x0D0E0FFF)
     static let linked = dynamic(0x17834AFF, 0x33B06CFF)
 
     // Recess for paper
@@ -312,7 +310,7 @@ struct Well<S: Shape>: View {
 
 /** The compartment with torn-off strips; fills the rest of a screen down to the edge. */
 struct Tray<Content: View>: View {
-    var bottom: CGFloat = 100
+    var bottom: CGFloat = 16
     @ViewBuilder var content: Content
 
     var body: some View {
@@ -322,10 +320,10 @@ struct Tray<Content: View>: View {
                 .padding(.top, 14).padding(.bottom, bottom)
         }
         .scrollIndicators(.hidden)
-        .background(Well(shape: shape))
-        .clipShape(shape)
+        // well and mask reach the edge of the screen, behind the tab bar; the content still ends above it
+        .background(Well(shape: shape).ignoresSafeArea(edges: .bottom))
+        .mask(shape.ignoresSafeArea(edges: .bottom))
         .padding(EdgeInsets(top: 22, leading: 12, bottom: 0, trailing: 12))
-        .ignoresSafeArea(edges: .bottom)
     }
 }
 
@@ -343,58 +341,6 @@ struct Note: View {
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity)
             .padding(.horizontal, inset)
-    }
-}
-
-// MARK: Tabs
-
-/** The floating tab bar of the design; drawn here because the system one colours the labels orange, too weak to read. */
-struct TabPill: View {
-    @Binding var tab: Tab
-
-    var body: some View {
-        HStack(spacing: 0) {
-            item(.record, "Aufnahme", PulseSymbol())
-            item(.list, "Aufzeichnungen", LinesSymbol())
-        }
-        .padding(4)
-        .background(.ultraThinMaterial, in: Capsule())
-        .background(Palette.glass, in: Capsule())
-        .overlay(Capsule().strokeBorder(Palette.line, lineWidth: 1))
-        .accessibilityElement(children: .contain)
-        .accessibilityAddTraits(.isTabBar)
-    }
-
-    private func item(_ value: Tab, _ title: String, _ symbol: some Shape) -> some View {
-        let on = tab == value
-        return Button { tab = value } label: {
-            VStack(spacing: 2) {
-                symbol.stroke(on ? Palette.orange : Palette.text, style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
-                    .frame(width: 24, height: 22)
-                Text(title).font(.system(size: 10.5, weight: .medium)).foregroundStyle(Palette.text)
-            }
-            .frame(width: 112, height: 52)
-            .background(on ? Palette.selected : .clear, in: Capsule())
-            .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(title)
-        .accessibilityAddTraits(on ? .isSelected : [])
-        .accessibilityIdentifier(value == .record ? "tab.record" : "tab.list")
-    }
-}
-
-private struct PulseSymbol: Shape {
-    func path(in r: CGRect) -> Path {
-        Path { p in p.addLines([(2, 12), (7, 12), (10, 3), (14, 19), (17, 12), (22, 12)].map { CGPoint(x: $0.0, y: $0.1) }) }
-    }
-}
-
-private struct LinesSymbol: Shape {
-    func path(in r: CGRect) -> Path {
-        Path { p in
-            for y in [5.0, 11, 17] { p.move(to: CGPoint(x: 3, y: y)); p.addLine(to: CGPoint(x: 21, y: y)) }
-        }
     }
 }
 
