@@ -325,7 +325,7 @@ private struct Words {
     /// Paired, and nothing comes by itself.
     init(paired e: TransferError) {
         switch e {
-        case .denied:
+        case .denied, .anotherDevice:
             short = "nicht mehr gekoppelt"
             title = "Der Karoo kennt dieses iPhone nicht mehr."
             text = ["Dort wurde die Kopplung aufgehoben oder ein anderes iPhone gekoppelt.",
@@ -346,7 +346,7 @@ private struct Words {
         case .damaged:
             short = "nicht lesbar"
             title = "Eine Aufzeichnung kam nicht unversehrt an."
-            text = ["Das iPhone versucht es von selbst noch einmal. Am Karoo ist sie noch."]
+            text = ["Am Karoo ist sie noch. Öffnest du die App das nächste Mal, versucht es das iPhone noch einmal."]
         default:
             short = "antwortet nicht"
             title = "Der Karoo antwortet nicht."

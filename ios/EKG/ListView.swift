@@ -31,7 +31,7 @@ struct ListView: View {
     }
 
     private var karooKey: some View {
-        let paired = karoo.since != nil && karoo.problem != .denied
+        let paired = karoo.since != nil && !karoo.forgotten
         return Button { karoo.showing = true } label: {
             SmallKeyLabel {
                 Circle().fill(paired ? Palette.linked : Palette.hole).frame(width: 9, height: 9)

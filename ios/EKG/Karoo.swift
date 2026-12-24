@@ -36,6 +36,8 @@ final class Karoo: ObservableObject {
     @Published private(set) var upToDate = false
     /// Why nothing comes by itself.
     @Published private(set) var problem: TransferError?
+    /// The pairing is over on the Karoo: it does not know this iPhone, or answers with the key for another one.
+    var forgotten: Bool { problem == .denied || problem == .anotherDevice }
     /// Arrived since the app was opened.
     @Published private(set) var justArrived: Set<String> = []
     /// New recordings come by themselves.
@@ -182,6 +184,7 @@ final class Karoo: ObservableObject {
     }
 
     private func take(_ next: KarooCode) {
+        taking?.cancel() // after pairing, another Karoo may still be sending without the sheet
         code = next
         pairs = next.kind == .pairing
         round += 1
