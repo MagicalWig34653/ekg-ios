@@ -89,10 +89,14 @@ struct DeviceBody: View {
 
 // MARK: Keys
 
-/** A raised key that goes down when pressed; the orange one is the main action of a screen. */
+/**
+ * A raised key that goes down when pressed; the orange one is the main action of a screen. It taps lightly as it goes
+ * down, unless it is `silent` because its action has a haptic of its own.
+ */
 struct KeyStyle: ButtonStyle {
     var orange = false
     var radius: CGFloat = 16
+    var silent = false
     @Environment(\.isEnabled) private var enabled
     @Environment(\.accessibilityReduceMotion) private var calm
 
@@ -109,6 +113,9 @@ struct KeyStyle: ButtonStyle {
             .opacity(enabled ? 1 : 0.45)
             .contentShape(shape)
             .animation(calm ? nil : .easeOut(duration: 0.09), value: down)
+            .onChange(of: down) { _, pressed in
+                if pressed && !silent { Haptics.app.signal(.keyPress) }
+            }
     }
 
     private var face: AnyShapeStyle {
