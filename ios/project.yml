@@ -52,8 +52,8 @@ targets:
   EKGUITests:
     type: bundle.ui-testing
     platform: iOS
-    # the running paper is checked without the app
-    sources: [EKGUITests, EKG/LivePaper.swift]
+    # the running paper and the haptics are checked without the app
+    sources: [EKGUITests, EKG/LivePaper.swift, EKG/Haptics.swift]
     dependencies:
       - target: EKG
     settings:
