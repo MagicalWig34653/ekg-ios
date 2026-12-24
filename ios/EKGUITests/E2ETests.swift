@@ -160,9 +160,9 @@ final class E2ETests: XCTestCase {
         played(expected)
 
         see("Kein Signal vom Gurt", contains: true, timeout: 40)
-        label("displayRight", contains: "Kontakt gut", timeout: 60)
-        expected += ["strapLost", "strapConnected"] // once each, not for the 12 s of the outage
-        played(expected)
+        // once each, not for the 12 s of the outage; the contact readout is no sign of the return, it keeps its last word
+        expected += ["strapLost", "strapConnected"]
+        played(expected, timeout: 45)
         Thread.sleep(forTimeInterval: 8) // a beating heart and a running recording: nothing
         played(expected)
 
@@ -409,8 +409,8 @@ final class E2ETests: XCTestCase {
     }
 
     /// Exactly these haptics since the launch, in this order; the last one may still be on its way.
-    private func played(_ expected: [String], file: StaticString = #filePath, line: UInt = #line) {
-        let deadline = Date().addingTimeInterval(5)
+    private func played(_ expected: [String], timeout: TimeInterval = 5, file: StaticString = #filePath, line: UInt = #line) {
+        let deadline = Date().addingTimeInterval(timeout)
         while haptics().count < expected.count, Date() < deadline { Thread.sleep(forTimeInterval: 0.2) }
         XCTAssertEqual(haptics(), expected, file: file, line: line)
     }
