@@ -40,6 +40,15 @@ if DATA=$(xcrun simctl get_app_container "$UDID" de.linolaske.ekg data 2>/dev/nu
   done
   echo "Exports verified: $n"
   [ "$n" -gt 0 ] || [ "$#" -gt 0 ] || status=1
+  # the built app carries its icon in all three looks of the home screen
+  APP=$(xcrun simctl get_app_container "$UDID" de.linolaske.ekg app)
+  [ "$(/usr/libexec/PlistBuddy -c "Print :CFBundleIcons:CFBundlePrimaryIcon:CFBundleIconName" "$APP/Info.plist")" = AppIcon ] ||
+    { echo "Info.plist does not name AppIcon"; status=1; }
+  xcrun assetutil --info "$APP/Assets.car" | python3 -I -c '
+import json, sys
+looks = {e.get("Appearance", "standard") for e in json.load(sys.stdin) if e.get("AssetType") == "Icon Image" and e["Name"] == "AppIcon"}
+print("App icon looks:", ", ".join(sorted(looks)))
+sys.exit(not {"standard", "UIAppearanceDark", "ISAppearanceTintable"} <= looks)' || status=1
 else
   echo "App not installed"; status=1
 fi
