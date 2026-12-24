@@ -156,7 +156,7 @@ final class E2ETests: XCTestCase {
         app.buttons["Verstanden"].tap()
         label("displayRight", contains: "Kontakt gut", timeout: 30)
         background(seconds: 4)
-        label("displayLeft", contains: "bereit")
+        label("displayLeft", contains: "bereit", timeout: 40)
         label("displayRight", contains: "Kontakt gut", timeout: 30)
 
         app.buttons["Aufzeichnung starten"].tap()
@@ -335,7 +335,8 @@ final class E2ETests: XCTestCase {
 
     private func background(seconds: TimeInterval) {
         XCUIDevice.shared.press(.home)
-        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 10) || app.state == .runningBackgroundSuspended)
+        let left = XCTNSPredicateExpectation(predicate: NSPredicate { [app] _, _ in app.state != .runningForeground }, object: nil)
+        XCTAssertEqual(XCTWaiter().wait(for: [left], timeout: 30), .completed, "the app is still in front")
         Thread.sleep(forTimeInterval: seconds)
         app.activate()
     }

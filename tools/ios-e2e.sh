@@ -8,16 +8,19 @@ ROOT="$PWD"
 [ -f karoo/settings.gradle.kts ] || { echo "Submodule missing: git submodule update --init" >&2; exit 1; }
 . tools/java-home.sh
 (cd ios && xcodegen generate -q)
-# newest installed iOS runtime, preferring the iPhone 17e the screenshots were made on
+# Newest installed iOS with an iPhone 17e, the device of the screenshots. The same iOS can be installed twice, once only
+# for another device, so runtimes without it come last.
 read -r DEVICE RUNTIME < <(xcrun simctl list -j runtimes | python3 -I -c '
 import json, sys
-runtime = max((r for r in json.load(sys.stdin)["runtimes"] if r["isAvailable"] and r["platform"] == "iOS"),
-              key=lambda r: [int(p) for p in r["version"].split(".")])
-types = [d["identifier"] for d in runtime["supportedDeviceTypes"] if d["productFamily"] == "iPhone"]
-preferred = [t for t in types if t.endswith("iPhone-17e")]
-print((preferred or types[-1:])[0], runtime["identifier"])')
+def phones(r): return [d["identifier"] for d in r["supportedDeviceTypes"] if d["productFamily"] == "iPhone"]
+def preferred(r): return [t for t in phones(r) if t.endswith("iPhone-17e")]
+runtime = max((r for r in json.load(sys.stdin)["runtimes"] if r["isAvailable"] and r["platform"] == "iOS" and phones(r)),
+              key=lambda r: (bool(preferred(r)), [int(p) for p in r["version"].split(".")]))
+print((preferred(runtime) or phones(runtime)[-1:])[0], runtime["identifier"])')
+echo "Simulator: $DEVICE, $RUNTIME, look: ${EKG_LOOK:-light}"
 UDID=$(xcrun simctl create "EKG E2E $$" "$DEVICE" "$RUNTIME")
 trap 'xcrun simctl shutdown "$UDID" >/dev/null 2>&1 || true; xcrun simctl delete "$UDID"' EXIT
+xcrun simctl bootstatus "$UDID" -b >/dev/null # the first start takes minutes on a small machine; do not test meanwhile
 status=0
 TEST_RUNNER_LOOK="${EKG_LOOK:-light}" TEST_RUNNER_SHOTS_DIR="${EKG_SHOTS_DIR:-$ROOT/ios/build/shots}" xcodebuild test -project ios/EKG.xcodeproj -scheme EKG \
   -destination "id=$UDID" -derivedDataPath "${EKG_DERIVED_DATA:-ios/build/dd}" -collect-test-diagnostics never \
