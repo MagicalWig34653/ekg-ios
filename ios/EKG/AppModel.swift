@@ -18,19 +18,41 @@ enum StrapChoice: Equatable {
     var isExample: Bool { if case .h10 = self { return false } else { return true } }
 }
 
+/**
+ * What changes five times a second. Only the recorder and the strap sheet observe it; list and detail stay still, or an
+ * open menu there would never come to rest and lose taps.
+ */
+@MainActor
+final class LiveValues: ObservableObject {
+    @Published fileprivate(set) var field: Field?
+    @Published fileprivate(set) var paper = LivePaper()
+    @Published fileprivate(set) var linked = false
+    @Published fileprivate(set) var contact: ContactState?
+    @Published fileprivate(set) var battery: Int?
+}
+
 /** The app: one `EkgEngine` from the shared core, a tick and the chosen strap. All on the main thread. */
 @MainActor
 final class AppModel: ObservableObject {
     @Published var tab = Tab.record
     @Published private(set) var noticeAccepted: Bool
     @Published private(set) var choice: StrapChoice
-    @Published private(set) var field: Field?
-    @Published private(set) var live: [Int16] = []
-    @Published private(set) var linked = false
-    @Published private(set) var contact: ContactState?
-    @Published private(set) var battery: Int?
     @Published private(set) var recordings: [RecordingSummary] = []
+    /// The opened recording (path of the list).
+    @Published var opened: [String] = []
+    /// Just torn off: called "Gerade eben" in the list until the next one starts.
+    @Published private(set) var justFinished: String?
+    /// The strip of [justFinished] has already fallen into the tray.
+    var dropped = false
+    @Published private(set) var markerCount = 0
     @Published var error: String?
+
+    let live = LiveValues()
+    private(set) var field: Field? { get { live.field } set { live.field = newValue } }
+    private(set) var paper: LivePaper { get { live.paper } set { live.paper = newValue } }
+    private(set) var linked: Bool { get { live.linked } set { live.linked = newValue } }
+    private(set) var contact: ContactState? { get { live.contact } set { live.contact = newValue } }
+    private(set) var battery: Int? { get { live.battery } set { live.battery = newValue } }
 
     let recordingsDir: URL
     let exportDir: URL
@@ -43,9 +65,35 @@ final class AppModel: ObservableObject {
     private var inBackground = false
     /// In the background with nothing to record: the strap is released and nothing runs until the app is back.
     private var resting = false
+    private var startedAt: Int64 = 0
+    private var paperStart: Int64 = 0
+    private var indexer = PacketIndexer(sampleRateHz: 130)
+    /// "Continue" was tapped while the core still waits for the second tap on STOPP (at most 5 s).
+    private var keepGoing = false
+    private var previews: [String: Preview] = [:]
 
     var recording: Bool { field.map { $0.kind != .off } ?? false }
     var activeId: String? { engine.activeId }
+
+    enum Stage { case ready, running, asking, stopped }
+
+    var stage: Stage {
+        switch field?.kind {
+        case nil, .off?: return .ready
+        case .stopped?: return .stopped
+        case .stopArmed?: return keepGoing ? .running : .asking
+        default: return .running
+        }
+    }
+
+    /// Running time for the display; once stopped, what has been saved.
+    var clock: String {
+        switch stage {
+        case .ready: return Format.shared.duration(sec: 0)
+        case .stopped: return field?.headline.split(separator: " ").first.map(String.init) ?? "" // "0:00:12 gespeichert"
+        default: return Format.shared.duration(sec: Double(AppModel.now() - startedAt) / 1000)
+        }
+    }
 
     init() {
         let files = FileManager.default
@@ -62,6 +110,7 @@ final class AppModel: ObservableObject {
         values.isExcludedFromBackup = true
         try? dir.setResourceValues(values)
         recordingsDir = dir
+        if debug.brokenFile { try? Data("broken".utf8).write(to: dir.appendingPathComponent("20261220-083000.journal")) }
 
         noticeAccepted = UserDefaults.standard.bool(forKey: "notice")
         switch UserDefaults.standard.string(forKey: "strap") {
@@ -81,6 +130,7 @@ final class AppModel: ObservableObject {
             sampleRateHz: 130
         )
         refreshList()
+        newPaper()
         tick()
         let t = Timer(timeInterval: 0.2, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.tick() } }
         RunLoop.main.add(t, forMode: .common)
@@ -90,6 +140,7 @@ final class AppModel: ObservableObject {
     nonisolated static func now() -> Int64 { Int64(Date().timeIntervalSince1970 * 1000) }
 
     private func freeBytes() -> Int64 {
+        if let free = debug.freeBytes { return free }
         let v = try? recordingsDir.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
         return v?.volumeAvailableCapacityForImportantUsage ?? Int64.max
     }
@@ -107,7 +158,7 @@ final class AppModel: ObservableObject {
         ble = nil
         if replay == nil {
             let source: SampleSource = choice == .mitbih ? MitBihSource() :
-                EcgSimulator(seed: AppModel.now(), sampleRateHz: 130, bpm: 72, noiseUv: 15, bpmVariation: 0.04)
+                EcgSimulator(seed: AppModel.now(), sampleRateHz: 130, bpm: 72, noiseUv: debug.noiseUv ?? 15, bpmVariation: 0.04)
             replay = ReplayH10(source: source, outagesMs: debug.outages)
         }
         return replay!.strap
@@ -131,8 +182,13 @@ final class AppModel: ObservableObject {
         linked = engine.linked()
         contact = engine.contactState()
         battery = (choice.isExample ? replay?.strap : ble?.strap)?.batteryPercent?.intValue
-        let k = engine.recentSamples(seconds: 6)
-        live = (0..<k.size).map { k.get(index: $0) }
+        if f.kind != .stopArmed { keepGoing = false }
+        if f.kind != .stopped { // a torn-off strip stays as it is
+            let now = AppModel.now()
+            paper.update(recent: recent(), time: Double(now) / 1000) { [indexer, paperStart] count in
+                Int(indexer.place(msSinceOrigin: now - paperStart, count: Int32(count)))
+            }
+        }
         if stopped { refreshList() } // the 5 minutes of "continue recording" have run out
     }
 
@@ -145,6 +201,17 @@ final class AppModel: ObservableObject {
             engine.applySettings() // connect again at once
         }
         tick()
+    }
+
+    private func recent() -> [Int16] {
+        let k = engine.recentSamples(seconds: 10)
+        return (0..<k.size).map { k.get(index: $0) }
+    }
+
+    private func newPaper() {
+        paper = LivePaper(after: recent())
+        indexer = PacketIndexer(sampleRateHz: 130)
+        paperStart = AppModel.now()
     }
 
     func acceptNotice() {
@@ -164,25 +231,87 @@ final class AppModel: ObservableObject {
             defaults.set(name, forKey: "strapName")
         }
         engine.applySettings()
+        newPaper()
         tick()
     }
 
     func start() {
         replay?.mark(nowMs: AppModel.now())
-        do { try engine.startManual() } catch { self.error = "Die Aufzeichnung ließ sich nicht anlegen. Ist der Speicher voll?" }
+        do {
+            try engine.startManual()
+            startedAt = AppModel.now()
+            markerCount = 0
+            justFinished = nil
+            newPaper()
+        } catch {
+            self.error = "Die Aufzeichnung ließ sich nicht anlegen. Ist der Speicher voll?"
+        }
         tick()
     }
 
-    func stopTap() { _ = engine.stopTap(); tick(); refreshList() }
-    func resume() { engine.resumeRecording(); tick() }
-    func finish() { engine.finish(); tick(); refreshList() }
-    func marker() { _ = engine.marker(source: .fieldTap); tick() }
+    func stopTap() {
+        if keepGoing { keepGoing = false } // the core would stop at once: ask again first
+        else { _ = engine.stopTap() }
+        tick()
+        refreshList()
+    }
+
+    /** "Weiter aufzeichnen": instead of the second tap on STOPP, or within 5 minutes after it. */
+    func resume() {
+        if stage == .asking {
+            keepGoing = true
+        } else {
+            engine.resumeRecording()
+            newPaper()
+        }
+        tick()
+    }
+
+    /** The strip goes into the tray. */
+    func finish() {
+        justFinished = engine.activeId
+        dropped = false
+        engine.finish()
+        newPaper()
+        tick()
+        refreshList()
+        opened = []
+        tab = .list
+    }
+
+    func marker() {
+        if engine.marker(source: .fieldTap) {
+            markerCount += 1
+            paper.mark(markerCount)
+        }
+        tick()
+    }
+
     func dismissStorage() { engine.dismissStorage(); tick() }
 
     func refreshList() { recordings = engine.store.list() }
 
     func contents(_ id: String) -> JournalContents? {
         try? JournalReader.shared.read(file: journal(id))
+    }
+
+    /// The 6 s around the first marker, or the first 6 s; read off the main thread and kept until the file grows.
+    func preview(_ item: RecordingSummary) async -> PaperContent? {
+        if let known = previews[item.id], known.size == item.sizeBytes { return known.content }
+        let file = journal(item.id)
+        let content: PaperContent? = await Task.detached(priority: .userInitiated) {
+            guard let c = try? JournalReader.shared.read(file: file), c.sampleCount > 0 else { return nil }
+            let slots = Int(6 * LivePaper.rate)
+            let marker = c.markers.first.map { Int($0.sampleIndex) } ?? 0
+            return c.paper(from: max(0, min(marker - slots / 2, Int(c.sampleCount) - slots)), slots: slots)
+        }.value
+        if let content { previews[item.id] = Preview(size: item.sizeBytes, content: content) }
+        return content
+    }
+
+    private struct Preview {
+        let size: Int64
+        let content: PaperContent
     }
 
     private func journal(_ id: String) -> PlatformFile {
@@ -228,6 +357,22 @@ final class AppModel: ObservableObject {
     }
 }
 
+extension JournalContents {
+    /** A section of the recording as paper. */
+    func paper(from: Int, slots: Int) -> PaperContent {
+        let k = window(from: Int32(from), count: Int32(max(0, min(slots, Int(sampleCount) - from))))
+        let values = (0..<k.size).map { k.get(index: $0) }
+        return PaperContent(
+            values: values, origin: from,
+            markers: markers.enumerated().map { PaperMarker(index: Int($1.sampleIndex), number: $0 + 1) },
+            gaps: gaps.map { Int($0.afterIndex)..<Int($0.nextIndex) },
+            scale: PaperScale(values: values)
+        )
+    }
+}
+
 extension RecordingSummary {
+    /** Not from a strap: marked as such wherever its trace is shown. */
+    var isExample: Bool { strap?.hasPrefix("Beispieldaten") == true }
     var date: Date { Date(timeIntervalSince1970: Double(startEpochMs) / 1000) }
 }

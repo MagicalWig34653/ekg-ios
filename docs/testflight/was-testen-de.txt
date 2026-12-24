@@ -1,10 +1,12 @@
-Erste Fassung der EKG-App, noch mit dem bisherigen Aussehen. Sie ist bisher nur mit Beispieldaten geprüft, noch nie mit einem echten Gurt. Genau das ist dein Test:
+Neu in diesem Build: das neue Aussehen. Die App sieht jetzt aus wie ein kleiner EKG-Schreiber mit Anzeige, laufendem Papierstreifen und einer großen orangen Taste. Alle Funktionen sind geblieben.
 
-1. Polar H10 anfeuchten und anlegen. In der Aufnahme auf „Gurt wählen“ tippen, Bluetooth erlauben und deinen Polar H10 verbinden. Fragt das iPhone nach dem Koppeln, bitte zustimmen.
-2. Warten, bis „Kontakt gut“ erscheint, dann „Aufzeichnung starten“. Einmal „Marker setzen“.
-3. Bildschirm ausschalten und einige Minuten warten. Danach zweimal auf STOPP tippen und mit „Fertig“ abschließen.
-4. Unter „Aufzeichnungen“ den Eintrag öffnen: Ist das EKG zu sehen? Gibt es Lücken?
+Bisher ist die App nur mit Beispieldaten geprüft, noch nie mit einem echten Gurt. Genau das ist dein Test:
 
-Wenn möglich: während einer Aufnahme kurz aus der Reichweite gehen und zurückkommen. Die App soll sich von selbst wieder verbinden.
+1. Polar H10 anfeuchten und anlegen. Oben links auf die Taste „Beispieldaten“ tippen, Bluetooth erlauben und deinen Polar H10 verbinden. Fragt das iPhone nach dem Koppeln, bitte zustimmen.
+2. Warten, bis in der Anzeige „Kontakt gut“ steht, dann die orange Taste „Start“ drücken. Einmal „Marker setzen“.
+3. Bildschirm ausschalten und einige Minuten warten. Danach „Stopp“, „Sicher?“ und „Fertig“: Der Streifen fällt ins Fach „Aufzeichnungen“.
+4. Den Streifen antippen: Ist das EKG zu sehen? Gibt es Lücken? Export über die orange Taste, Löschen über „…“ oben rechts.
+
+Wenn möglich: während einer Aufnahme kurz aus der Reichweite gehen und zurückkommen. Die App soll sich von selbst wieder verbinden. Bitte auch einmal hell und einmal dunkel ansehen.
 
 Solange „Beispieldaten“ dabeisteht, ist es kein EKG von dir. Die App ist kein Medizinprodukt und stellt keine Diagnose. Bei Beschwerden zum Arzt, im Notfall 112.

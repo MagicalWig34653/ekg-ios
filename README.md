@@ -1,52 +1,58 @@
 # EKG für iPhone
 
-iPhone-App (SwiftUI) zum Aufzeichnen mit dem Polar H10. Privat, nichts veröffentlicht. Kein Medizinprodukt.
+iPhone-App (SwiftUI), die das EKG eines Brustgurts Polar H10 aufzeichnet, anzeigt und als EDF+ und CSV exportiert.
+Ohne Gurt läuft sie mit deutlich gestempelten Beispieldaten.
 
-## Was wo gepflegt wird
+**Kein Medizinprodukt.** Die App stellt keine Diagnose und ersetzt keine ärztliche Untersuchung. Bei Beschwerden zum Arzt, im Notfall 112.
 
-Dateiformat (Journal, Export, H10-Pakete), Ablauf und Testdaten (MIT-BIH) gibt es **nur** in
-[`ekg-karoo`](https://github.com/MagicalWig34653/ekg-karoo) unter `core/`. Dieses Repo bindet es als Submodul
-`karoo/` auf einen festen Commit ein. Entscheidungen dazu: `karoo/docs/entscheidungen.md`.
+| Aufnahme | dunkel | Aufzeichnungen | Ansehen und exportieren |
+|---|---|---|---|
+| ![Aufnahme, hell](docs/screenshots/recording-light.jpg) | ![Aufnahme, dunkel](docs/screenshots/recording-dark.jpg) | ![Liste](docs/screenshots/list-light.jpg) | ![Eine Aufzeichnung](docs/screenshots/detail-light.jpg) |
 
-Neuen Kern übernehmen: `git -C karoo fetch && git -C karoo checkout <commit>`, testen, committen.
+Stand: Version 0.1 in der Testphase. Geprüft mit nachgespielten H10-Paketen, noch nicht mit einem echten Gurt.
+Die Daten bleiben auf dem iPhone, die App hat keinen Netzverkehr.
+
+## Aufbau
+
+- `ios/`: die App und ihre Oberflächentests.
+- `karoo/`: Submodul [`ekg-karoo`](https://github.com/MagicalWig34653/ekg-karoo). Dateiformat, Ablauf, H10-Protokoll und Testdaten
+  gibt es nur dort unter `core/` (Kotlin Multiplatform). Neuen Stand übernehmen: `git -C karoo fetch && git -C karoo checkout <commit>`, testen, committen.
+- `docs/entscheidungen.md`: warum etwas so ist. `docs/bluetooth-h10.md`: Abgleich des Funkwegs mit der Polar-Dokumentation.
 
 ## Bauen und testen
 
+Gebraucht werden Xcode 27, `xcodegen` und ein JDK 25.
+
 ```
 git clone --recurse-submodules https://github.com/MagicalWig34653/ekg-ios.git
-. tools/java-home.sh && ~/Development/orchestrator/tools/sparsam karoo/gradlew -p . :core:test
-python3 -I ~/Development/orchestrator/tools/sim-sperre.py -- ~/Development/orchestrator/tools/sparsam tools/ios-e2e.sh
+cd ekg-ios
+(cd ios && xcodegen generate && open EKG.xcodeproj)        # in Xcode ansehen
+(. tools/java-home.sh && karoo/gradlew -p . :core:test)    # Tests des Kerns
+EKG_LOOK=dark tools/ios-e2e.sh                             # Abläufe im Simulator, ohne EKG_LOOK hell
 ```
 
-In Xcode: `cd ios && xcodegen generate`, dann `EKG.xcodeproj` öffnen. Inventar der Ansichten: `docs/inventar-iphone.md`.
+Die Bilder der Abläufe liegen danach in `ios/build/shots/`. Dieselben Tests laufen bei jedem Pull Request auf GitHub.
 
-CI braucht Lesezugriff auf `ekg-karoo` (nur lesender Deploy-Key, Secret `KAROO_DEPLOY_KEY`). **Noch nicht eingerichtet**,
-bis dahin werden die CI-Jobs übersprungen. Lino hat den Zugang am 20.12.2026 freigegeben (Frage EF865508); am
-21.12.2026 hat der Auto-Modus das Anlegen durch einen Agenten blockiert. Einrichten (selbst im Terminal ausführen):
+Für ein echtes iPhone oder TestFlight kommt das eigene Team in `ios/Signing.xcconfig` (nicht eingecheckt):
 
 ```
-ssh-keygen -q -t ed25519 -N '' -C ekg-ios-ci -f /tmp/ekg-ci
-gh repo deploy-key add /tmp/ekg-ci.pub -R MagicalWig34653/ekg-karoo -t 'ekg-ios CI (read-only)'
-gh secret set KAROO_DEPLOY_KEY -R MagicalWig34653/ekg-ios < /tmp/ekg-ci
-rm /tmp/ekg-ci /tmp/ekg-ci.pub
-gh variable set KAROO_KEY_SET -R MagicalWig34653/ekg-ios -b true
-gh workflow run CI -R MagicalWig34653/ekg-ios
+DEVELOPMENT_TEAM = <Team-ID>
 ```
 
-## TestFlight (nur intern)
-
-```
-~/Development/orchestrator/tools/sparsam tools/testflight.sh archive <Build-Nummer>
-tools/testflight.sh upload
-```
-
-`upload` geht nur mit Freigabe des Upload-Tors für genau dieses Archiv. App-Eintrag in App Store Connect: „LAB EKG“ (6851349400), Gruppe „intern“.
-Text für „Was testen“: `docs/testflight/was-testen-de.txt`. Entscheidungen: `docs/entscheidungen.md`.
+`tools/testflight.sh` baut damit das signierte Archiv. Text für „Was testen“: `docs/testflight/was-testen-de.txt`.
 
 ## Offen
 
-- Nichts auf einem echten iPhone und nichts am H10 geprüft. Der Bluetooth-Weg ist gegen die Polar-Doku abgeglichen, was am Gurt
-  zu prüfen bleibt, steht in `docs/bluetooth-h10.md`.
-- Vorgetäuscht nur im Debug-Bau (`ios/EKG/DebugOptions.swift`): Bluetooth-Zustände, gefundener Gurt, Gurtverlust,
-  gescheiterter und langsamer Export, hell/dunkel.
-- Größte Schriftstufen und VoiceOver nicht geprüft.
+- Verbinden, Wiederverbinden und lange Aufnahmen am echten H10 (Liste in `docs/bluetooth-h10.md`).
+- Bedienung mit VoiceOver ist vorbereitet, aber nicht geprüft.
+- Vorgetäuscht nur im Debug-Bau (`ios/EKG/DebugOptions.swift`): Bluetooth-Zustände, gefundener Gurt, Gurtverlust, schlechter Kontakt,
+  knapper Speicher, unlesbare Datei, gescheiterter und langsamer Export.
+
+## Lizenz
+
+[AGPL-3.0](LICENSE). Mitgeliefert, mit eigener Lizenz:
+
+- Schriften [B612](https://github.com/polarsys/b612) und [Doto](https://github.com/oliverlalan/Doto): SIL Open Font License 1.1, Texte in `ios/EKG/Fonts/`.
+- Beispiel-EKG: Aufnahme 100 der MIT-BIH Arrhythmia Database (PhysioNet), ODC-By 1.0.
+
+„Polar“ und „H10“ sind Marken ihrer Inhaber; dieses Projekt gehört nicht zu Polar.

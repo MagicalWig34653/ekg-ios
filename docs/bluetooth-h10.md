@@ -21,7 +21,7 @@ August 2024, `documentation/KnownIssues.md`, iOS-Quelltext unter `sources/iOS/io
 | Suche nach Bluetooth an | | Seite blieb auf „Bluetooth ist aus“, obwohl gesucht wurde | zeigt „Suche läuft …“ |
 | Bildschirm aus | Hintergrundart `bluetooth-central` | gesetzt | unverändert; die App zeichnet dann nichts mehr und spart Strom |
 
-## Am Gurt zu prüfen (Lino)
+## Am Gurt zu prüfen
 
 1. Suche, Verbinden, eventuelles Koppeln-Fenster.
 2. Aufnahme über 10 Minuten mit ausgeschaltetem Bildschirm, danach Lücken im Detail ansehen.

@@ -1,18 +1,59 @@
 import EkgCore
 import SwiftUI
 
-/** Choose a strap: scan for a Polar H10 or work with sample data. */
+/** Everything about the strap: battery and contact, and before a recording the choice of a Polar H10 or sample data. */
 struct StrapView: View {
     @EnvironmentObject private var model: AppModel
+    @EnvironmentObject private var live: LiveValues // read through the model
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        StrapList(scanner: StrapScanner(fake: model.debug.bluetooth), choice: model.choice) { next in
-            model.choose(next)
-            dismiss()
-        } close: {
-            dismiss()
+        VStack(spacing: 0) {
+            TopRow {} trailing: {
+                Button { dismiss() } label: { SmallKeyLabel { Text("Schließen") } }.buttonStyle(KeyStyle()).fixedSize()
+            }
+            .padding(.top, 10)
+            display
+            if model.recording {
+                Tray(bottom: 40) { recordingFacts }
+            } else {
+                StrapList(scanner: StrapScanner(fake: model.debug.bluetooth), choice: model.choice) { next in
+                    model.choose(next)
+                    dismiss()
+                }
+            }
         }
+        .background(DeviceBody())
+    }
+
+    private var display: some View {
+        let contact = ContactText(model.contact)
+        let battery = model.battery.map { "\($0)%" } ?? "--%"
+        return DisplayPanel(left: model.choice.name, right: contact.text, rightColor: contact.color, big: battery,
+                            bigLabel: "Gurt-Akku \(model.battery.map { "\($0) %" } ?? "unbekannt")") {
+            DisplayPair(left: "Gurt-Akku", right: model.linked ? "verbunden" : "wird gesucht")
+        }
+    }
+
+    @ViewBuilder private var recordingFacts: some View {
+        if let f = model.field {
+            TextStrip(title: "Aufzeichnung läuft") {
+                fact("Speicher", f.savedText ?? "")
+                fact("Lücken", f.gapText)
+                fact("Marker", f.markerText)
+                fact("Gurt-Akku", f.batteryText)
+            }
+            Note(text: "Einen anderen Gurt kannst du wählen, sobald die Aufzeichnung beendet ist.")
+        }
+    }
+
+    private func fact(_ label: String, _ value: String) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(label).foregroundStyle(Palette.paperMuted)
+            Spacer(minLength: 8)
+            Text(value).font(.paper(14)).multilineTextAlignment(.trailing)
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -20,89 +61,91 @@ private struct StrapList: View {
     @StateObject var scanner: StrapScanner
     let choice: StrapChoice
     let choose: (StrapChoice) -> Void
-    let close: () -> Void
 
-    init(scanner: @autoclosure @escaping () -> StrapScanner, choice: StrapChoice,
-         choose: @escaping (StrapChoice) -> Void, close: @escaping () -> Void) {
+    init(scanner: @autoclosure @escaping () -> StrapScanner, choice: StrapChoice, choose: @escaping (StrapChoice) -> Void) {
         _scanner = StateObject(wrappedValue: scanner())
         self.choice = choice
         self.choose = choose
-        self.close = close
     }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    Text("Polar H10").font(.headline)
-                    h10
-                    Text("Ohne Gurt").font(.headline)
-                    Card(accent: choice == .example ? Palette.primary : nil) {
-                        Text("Beispieldaten").bold()
-                        Text("Nachgespieltes Signal zum Ausprobieren. Kein EKG von dir.")
-                            .font(.subheadline).foregroundStyle(Palette.muted)
-                        SecondaryButton(choice == .example ? "✓ Gewählt" : "Beispieldaten wählen", height: 44) { choose(.example) }
-                    }
-                    Card(accent: choice == .mitbih ? Palette.primary : nil) {
-                        Text("Forschungs-EKG").bold()
-                        Text(MitBihSource.companion.ATTRIBUTION).font(.subheadline).foregroundStyle(Palette.muted)
-                        SecondaryButton(choice == .mitbih ? "✓ Gewählt" : "Forschungs-EKG wählen", height: 44) { choose(.mitbih) }
-                    }
-                }
-                .padding()
-            }
-            .background(Palette.background)
-            .navigationTitle("Gurt wählen")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Schließen", action: close) } }
-            .onAppear { scanner.start() }
-            .onDisappear { scanner.stop() }
+        Tray(bottom: 40) {
+            headline("Polar H10")
+            h10
+            headline("Ohne Gurt").padding(.top, 8)
+            option("Beispieldaten", "Nachgespieltes Signal zum Ausprobieren. Kein EKG von dir.", chosen: choice == .example,
+                   id: "choice.example") { choose(.example) }
+            option("Forschungs-EKG", MitBihSource.companion.ATTRIBUTION, chosen: choice == .mitbih,
+                   id: "choice.mitbih") { choose(.mitbih) }
         }
+        .onAppear { scanner.start() }
+        .onDisappear { scanner.stop() }
+    }
+
+    private func headline(_ text: String) -> some View {
+        Text(text).font(.paper(14, bold: true)).foregroundStyle(Palette.text).padding(.leading, 14)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    /// A strip to choose from; tapping it takes it.
+    private func option(_ title: String, _ text: String?, chosen: Bool, id: String, take: @escaping () -> Void) -> some View {
+        Button(action: take) {
+            PaperStrip {
+                VStack(alignment: .leading, spacing: 6) {
+                    Ends {
+                        Text(title).font(.paper(16, bold: true, relativeTo: .callout))
+                    } trailing: {
+                        Text(chosen ? "✓ gewählt" : text == nil ? "verbinden ›" : "wählen ›").font(.paper(14)).layoutPriority(1)
+                    }
+                    if let text { Text(text).font(.footnote).foregroundStyle(Palette.paperMuted) }
+                }
+                .multilineTextAlignment(.leading)
+                .padding(EdgeInsets(top: 13, leading: 14, bottom: 13, trailing: 24))
+            }
+        }
+        .buttonStyle(StripButtonStyle())
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(chosen ? [.isButton, .isSelected] : .isButton)
+        .accessibilityIdentifier(id)
     }
 
     @ViewBuilder private var h10: some View {
         switch scanner.state {
         case .off:
-            message("Bluetooth ist aus.", "Schalte Bluetooth im Kontrollzentrum oder in den Einstellungen ein.", retry: true)
+            TextStrip(title: "Bluetooth ist aus.") { Text("Schalte Bluetooth im Kontrollzentrum oder in den Einstellungen ein.") }
+            retry
         case .denied:
-            message("Die App darf Bluetooth nicht nutzen.", "Erlaube Bluetooth für „EKG“ in den Einstellungen.", retry: false)
-            PrimaryButton("Einstellungen öffnen") {
+            TextStrip(title: "Die App darf Bluetooth nicht nutzen.") { Text("Erlaube Bluetooth für „EKG“ in den Einstellungen.") }
+            key("Einstellungen öffnen") {
                 if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
             }
         case .unsupported:
-            message("Dieses Gerät hat kein Bluetooth.", "Mit Beispieldaten lässt sich alles ausprobieren.", retry: false)
+            TextStrip(title: "Dieses Gerät hat kein Bluetooth.") { Text("Mit Beispieldaten lässt sich alles ausprobieren.") }
         case .searching:
-            Card {
-                HStack(spacing: 12) {
-                    ProgressView()
-                    Text("Suche läuft …")
-                }
+            TextStrip(title: "Suche läuft …") {
                 Text("Gurt anlegen und Elektroden anfeuchten, sonst schaltet er sich nicht ein.")
-                    .font(.subheadline).foregroundStyle(Palette.muted)
+                ProgressView().tint(Palette.ink)
             }
         case .nothingFound:
-            message("Kein Gurt gefunden.", "Gurt anlegen, Elektroden anfeuchten und nah ans iPhone halten.", retry: true)
+            TextStrip(title: "Kein Gurt gefunden.") { Text("Gurt anlegen, Elektroden anfeuchten und nah ans iPhone halten.") }
+            retry
         case .found:
             ForEach(scanner.straps) { strap in
-                let chosen = isChosen(strap.id)
-                Card(accent: chosen ? Palette.primary : nil) {
-                    Text(strap.name).bold()
-                    SecondaryButton(chosen ? "✓ Gewählt" : "Verbinden", height: 44) { choose(.h10(strap.id, strap.name)) }
-                }
+                option(strap.name, nil, chosen: isChosen(strap.id), id: "choice.h10") { choose(.h10(strap.id, strap.name)) }
             }
         }
+    }
+
+    private var retry: some View { key("Noch einmal suchen") { scanner.start() } }
+
+    private func key(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) { SmallKeyLabel { Text(title) } }
+            .buttonStyle(KeyStyle())
+            .padding(EdgeInsets(top: 2, leading: 14, bottom: 6, trailing: 14))
     }
 
     private func isChosen(_ id: UUID) -> Bool {
         if case let .h10(current, _) = choice { return current == id }
         return false
-    }
-
-    private func message(_ title: String, _ text: String, retry: Bool) -> some View {
-        Card(accent: Palette.warn) {
-            Text(title).bold().foregroundStyle(Palette.warn)
-            Text(text).font(.subheadline)
-            if retry { SecondaryButton("Noch einmal suchen", height: 44) { scanner.start() } }
-        }
     }
 }

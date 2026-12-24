@@ -1,5 +1,5 @@
 import EkgCore
-import UIKit
+import SwiftUI
 
 /**
  * Debug build only: launch arguments the UI tests use to produce states the simulator cannot
@@ -11,6 +11,10 @@ struct DebugOptions {
     var bluetooth: String?
     var exportFails = false
     var exportSeconds = 0.0
+    var noiseUv: Double?
+    var freeBytes: Int64?
+    var brokenFile = false
+    var look: ColorScheme?
 
     init() {
         #if DEBUG
@@ -22,6 +26,10 @@ struct DebugOptions {
         exportFails = args.contains("-exportFails")
         exportSeconds = value("-exportSeconds").flatMap(Double.init) ?? 0
         bluetooth = value("-bt")
+        noiseUv = value("-noise").flatMap(Double.init) // bad contact
+        freeBytes = value("-freeMB").flatMap(Int64.init).map { $0 * 1_000_000 }
+        brokenFile = args.contains("-brokenFile")
+        look = value("-look").map { $0 == "dark" ? .dark : .light }
         // "-outage 6-18": the strap is gone during these seconds after the start
         if let parts = value("-outage")?.split(separator: "-").compactMap({ Int64($0) }), parts.count == 2 {
             outages = [KotlinLongRange(start: parts[0] * 1000, endInclusive: parts[1] * 1000)]
@@ -29,24 +37,3 @@ struct DebugOptions {
         #endif
     }
 }
-
-#if DEBUG
-/**
- * Light/dark for the UI test screenshots: `XCUIDevice.appearance` has no effect in the iOS 27 simulator, so the
- * app switches itself on a signal from the test.
- */
-enum DebugAppearance {
-    static func listen() {
-        for name in ["de.linolaske.ekg.hell", "de.linolaske.ekg.dunkel"] {
-            CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), nil, { _, _, name, _, _ in
-                let dark = (name?.rawValue as String?)?.hasSuffix("dunkel") == true
-                DispatchQueue.main.async {
-                    for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
-                        for window in scene.windows { window.overrideUserInterfaceStyle = dark ? .dark : .light }
-                    }
-                }
-            }, name as CFString, nil, .deliverImmediately)
-        }
-    }
-}
-#endif
