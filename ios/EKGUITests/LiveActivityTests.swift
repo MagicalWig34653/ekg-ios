@@ -61,7 +61,7 @@ extension E2ETests {
         let started = Date()
         answerNotifications(allow: true)
         lock()
-        onLockScreen("Gurt verloren", timeout: 40)
+        onLockScreen("Gurt verloren")
         onLockScreen("Puls unbekannt")
         let notification = springboard.descendants(matching: .any)
             .matching(NSPredicate(format: "label CONTAINS %@", "Seit 30 s kein Signal")).firstMatch
@@ -70,8 +70,8 @@ extension E2ETests {
         XCTAssertGreaterThan(Date().timeIntervalSince(started), 40, "the notification came too early")
         allowLiveActivity()
         systemShot("45-lock-strap-lost")
-        onLockScreen("Aufzeichnung läuft", timeout: 60)
-        onLockScreen("Puls 72", timeout: 20)
+        onLockScreen("Aufzeichnung läuft")
+        onLockScreen("Puls 72")
         XCTAssertFalse(notification.exists, "the old warning stays after the strap is back")
 
         unlock()
@@ -151,15 +151,17 @@ extension E2ETests {
     }
 
     /** iOS asks on the lock screen, the first time, whether this app may go on showing activities. */
-    private func allowLiveActivity() {
+    private func allowLiveActivity(wait: TimeInterval = 3) {
         let names = ["Erlauben", "Immer erlauben", "Allow", "Always Allow"]
         let ask = springboard.buttons.matching(NSPredicate(format: "label IN %@", names)).firstMatch
-        if ask.waitForExistence(timeout: 3) { ask.tap() }
+        if ask.waitForExistence(timeout: wait) { ask.tap() }
     }
 
     /** Asked once per installation: tools/ios-e2e.sh runs the test that says no first and removes the app afterwards. */
     private func answerNotifications(allow: Bool) {
-        let button = springboard.alerts.buttons[allow ? "Erlauben" : "Nicht erlauben"]
+        // the system question comes in the simulator's language: German on a developer's Mac, English on CI
+        let names = allow ? ["Erlauben", "Allow"] : ["Nicht erlauben", "Don’t Allow"]
+        let button = springboard.alerts.buttons.matching(NSPredicate(format: "label IN %@", names)).firstMatch
         XCTAssertTrue(button.waitForExistence(timeout: 10), "no question about notifications")
         button.tap()
     }
@@ -170,8 +172,11 @@ extension E2ETests {
         return springboard.descendants(matching: .any).matching(match).firstMatch
     }
 
-    private func onLockScreen(_ text: String, timeout: TimeInterval = 15, file: StaticString = #filePath, line: UInt = #line) {
-        if !lockText(text).waitForExistence(timeout: timeout) {
+    /** The first time the widget process draws the display, a small CI machine needs much longer than a phone. */
+    private func onLockScreen(_ text: String, timeout: TimeInterval = 60, file: StaticString = #filePath, line: UInt = #line) {
+        if lockText(text).waitForExistence(timeout: timeout) {
+            allowLiveActivity(wait: 0) // the question may only appear with the first drawn display
+        } else {
             print(springboard.debugDescription)
             systemShot("99-lock-missing")
             XCTFail("not on the lock screen: \(text)", file: file, line: line)
