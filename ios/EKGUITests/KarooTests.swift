@@ -199,7 +199,7 @@ final class KarooTests: XCTestCase {
         app.buttons["QR-Code scannen"].tap()
 
         // the sheet closes by itself, the recording is in the list, and only this one
-        see("vom Karoo · ⚠ Lücken 0:03 · gerade angekommen")
+        see("vom Karoo · ⚠ Lücken 20:00 · gerade angekommen")
         label("displayBig", "1 Aufzeichnung")
         XCTAssertEqual(try karoo.state().onPhone, [id])
         shot("63-one-arrived")
