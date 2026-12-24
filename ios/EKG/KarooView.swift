@@ -107,7 +107,7 @@ struct KarooView: View {
     }
 
     @ViewBuilder private var howTo: some View {
-        TextStrip(title: "Aufzeichnungen vom Karoo holen") {
+        TextStrip(title: "Aufzeich\u{AD}nungen vom Karoo holen") {
             Text("**Alle, von selbst:** am Karoo unter „Einstellungen“ auf „iPhone koppeln“ tippen. Das ist nur einmal nötig.")
             Text("**Nur eine:** am Karoo die Aufzeichnung öffnen und auf „Ans iPhone übertragen“ tippen.")
             small("Der Karoo zeigt dann einen QR-Code. Beide Geräte müssen im selben WLAN sein.")

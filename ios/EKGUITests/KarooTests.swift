@@ -26,7 +26,7 @@ final class KarooTests: XCTestCase {
         shot("50-empty")
         app.buttons["karooKey"].tap()
         label("displayRight", "nicht gekoppelt")
-        see("Aufzeichnungen vom Karoo holen")
+        see("nungen vom Karoo holen")
         shot("51-not-paired")
         app.buttons["QR-Code scannen"].tap()
         see("Halte die Kamera auf den QR-Code am Karoo.")
