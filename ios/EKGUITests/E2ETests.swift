@@ -138,11 +138,11 @@ final class E2ETests: XCTestCase {
         XCTAssertEqual(app.buttons["strapKey"].label, "Beispieldaten", "sample data must be named")
         let tapped = Date()
         app.buttons["Marker setzen"].tap()
-        Thread.sleep(forTimeInterval: 1.5) // until the marker has come out of the recorder
-        shot("03-recording")
-        let onPaper = Date().timeIntervalSince(tapped) < 6 // then it has left the paper on the other side
+        var picture = XCUIScreen.main.screenshot().image // the marker comes out of the recorder and is on the paper for 5 s
+        while !showsMarker(picture), Date().timeIntervalSince(tapped) < 8 { picture = XCUIScreen.main.screenshot().image }
+        shot("03-recording", picture)
         label("displaySummary", contains: "1 Marker")
-        return onPaper && app.staticTexts["displaySummary"].firstMatch.label.contains("keine Lücken")
+        return showsMarker(picture) && app.staticTexts["displaySummary"].firstMatch.label.contains("keine Lücken")
     }
 
     // MARK: Strap loss, abort, errors
@@ -421,13 +421,24 @@ final class E2ETests: XCTestCase {
     }
 
     /** Screenshot in the look of this run; also proves that the app really is light or dark. */
-    private func shot(_ name: String) {
+    private func shot(_ name: String, _ picture: UIImage? = nil) {
         guard let dir = ProcessInfo.processInfo.environment["SHOTS_DIR"] else { return }
         let url = URL(fileURLWithPath: dir).appendingPathComponent(look)
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-        let image = XCUIScreen.main.screenshot().image
+        let image = picture ?? XCUIScreen.main.screenshot().image
         XCTAssertEqual(isDark(image), look == "dark", "\(name): image is not \(look)")
         XCTAssertNoThrow(try image.pngData()?.write(to: url.appendingPathComponent("\(name).png")))
+    }
+
+    /** The blue line of a marker in the middle half of the paper: one row of pixels, nothing else there is blue. */
+    private func showsMarker(_ image: UIImage) -> Bool {
+        guard let cg = image.cgImage,
+              let row = cg.cropping(to: CGRect(x: cg.width / 4, y: cg.height * 42 / 100, width: cg.width / 2, height: 1)) else { return false }
+        var p = [UInt8](repeating: 0, count: row.width * 4)
+        CGContext(data: &p, width: row.width, height: 1, bitsPerComponent: 8, bytesPerRow: p.count, space: CGColorSpaceCreateDeviceRGB(),
+                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?
+            .draw(row, in: CGRect(x: 0, y: 0, width: row.width, height: 1))
+        return stride(from: 0, to: p.count, by: 4).contains { Int(p[$0 + 2]) - Int(p[$0]) > 80 }
     }
 
     /** Left edge, median of several heights: a single dot can hit the curve, which is light on dark paper. */
