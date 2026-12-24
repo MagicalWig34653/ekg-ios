@@ -1,8 +1,7 @@
 #!/bin/bash
-# iPhone app E2E: own simulator, UI tests in light and dark, then verify the exported files.
-# Screenshots go to docs/bilder/iphone/. Needs xcodegen.
-# EKG_DERIVED_DATA, EKG_SHOTS_DIR: other folders for the build and the screenshots.
-# Usage: sim-sperre.py -- sparsam tools/ios-e2e.sh [-only-testing:EKGUITests/E2ETests/testName …]
+# iPhone app E2E: own simulator, UI tests, then verify the exported files. Needs xcodegen.
+# EKG_LOOK: light (default) or dark. EKG_SHOTS_DIR, EKG_DERIVED_DATA: other folders for screenshots and build.
+# Usage: tools/ios-e2e.sh [-only-testing:EKGUITests/E2ETests/testName …]
 set -eu
 cd "$(dirname "$0")/.."
 ROOT="$PWD"
@@ -20,7 +19,7 @@ print((preferred or types[-1:])[0], runtime["identifier"])')
 UDID=$(xcrun simctl create "EKG E2E $$" "$DEVICE" "$RUNTIME")
 trap 'xcrun simctl shutdown "$UDID" >/dev/null 2>&1 || true; xcrun simctl delete "$UDID"' EXIT
 status=0
-TEST_RUNNER_SHOTS_DIR="${EKG_SHOTS_DIR:-$ROOT/docs/bilder/iphone}" xcodebuild test -project ios/EKG.xcodeproj -scheme EKG \
+TEST_RUNNER_LOOK="${EKG_LOOK:-light}" TEST_RUNNER_SHOTS_DIR="${EKG_SHOTS_DIR:-$ROOT/ios/build/shots}" xcodebuild test -project ios/EKG.xcodeproj -scheme EKG \
   -destination "id=$UDID" -derivedDataPath "${EKG_DERIVED_DATA:-ios/build/dd}" -collect-test-diagnostics never \
   -parallel-testing-enabled NO "$@" || status=$?
 
