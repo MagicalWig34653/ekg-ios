@@ -156,7 +156,8 @@ struct RecordView: View {
 
     private func main(_ title: String, label: String, @ViewBuilder symbol: () -> some View, action: @escaping () -> Void) -> some View {
         Button(action: action) { MainKeyLabel(title: title, symbol: symbol) }
-            .buttonStyle(KeyStyle(orange: true, radius: 54))
+            // "Start" and the second "Stopp" have their own haptic
+            .buttonStyle(KeyStyle(orange: true, radius: 54, silent: model.stage == .ready || model.stage == .asking))
             .accessibilityLabel(label)
             .accessibilityIdentifier("mainKey")
     }
@@ -165,7 +166,7 @@ struct RecordView: View {
         Button { model.marker() } label: {
             WideKeyLabel(title: "Marker setzen") { MarkerRing(number: model.stage == .ready ? 1 : model.markerCount + 1) }
         }
-        .buttonStyle(KeyStyle())
+        .buttonStyle(KeyStyle(silent: true)) // the marker has its own haptic
         .accessibilityLabel("Marker setzen")
     }
 

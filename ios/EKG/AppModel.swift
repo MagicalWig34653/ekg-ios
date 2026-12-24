@@ -45,7 +45,7 @@ final class AppModel: ObservableObject {
     /// The strip of [justFinished] has already fallen into the tray.
     var dropped = false
     @Published private(set) var markerCount = 0
-    @Published var error: String?
+    @Published var error: String? { didSet { if error != nil { Haptics.app.signal(.failure) } } }
 
     let live = LiveValues()
     private(set) var field: Field? { get { live.field } set { live.field = newValue } }
@@ -70,6 +70,7 @@ final class AppModel: ObservableObject {
     private var indexer = PacketIndexer(sampleRateHz: 130)
     /// "Continue" was tapped while the core still waits for the second tap on STOPP (at most 5 s).
     private var keepGoing = false
+    private var hapticWatch = HapticWatch()
     private var previews: [String: Preview] = [:]
 
     var recording: Bool { field.map { $0.kind != .off } ?? false }
@@ -110,6 +111,7 @@ final class AppModel: ObservableObject {
         values.isExcludedFromBackup = true
         try? dir.setResourceValues(values)
         recordingsDir = dir
+        if let path = debug.hapticLog { Haptics.record(into: path) }
         if debug.brokenFile { try? Data("broken".utf8).write(to: dir.appendingPathComponent("20261220-083000.journal")) }
 
         noticeAccepted = UserDefaults.standard.bool(forKey: "notice")
@@ -173,6 +175,7 @@ final class AppModel: ObservableObject {
             if engine.activeId == nil {
                 resting = true
                 ble?.release()
+                hapticWatch.startOver() // let go on purpose: connecting again is no recovery from a loss
             }
             return
         }
@@ -190,6 +193,19 @@ final class AppModel: ObservableObject {
             }
         }
         if stopped { refreshList() } // the 5 minutes of "continue recording" have run out
+        signalChanges(f)
+    }
+
+    /// Strap, contact and storage warning as haptics, once per change.
+    private func signalChanges(_ f: Field) {
+        let state = engine.contactState()
+        hapticWatch.observe(
+            up: engine.linked() && state != ContactState.none,
+            realStrap: !choice.isExample,
+            contact: state == ContactState.good ? .good : state == ContactState.poor ? .poor : .other,
+            storage: f.storageWarning.map { $0.hasPrefix("Speichern") ? "failing" : "low" },
+            at: Double(AppModel.now()) / 1000
+        ).forEach(Haptics.app.signal)
     }
 
     /** Screen off or another app: a running recording goes on, everything else pauses. */
@@ -223,6 +239,7 @@ final class AppModel: ObservableObject {
         guard !recording else { return }
         choice = next
         replay = nil
+        hapticWatch.startOver()
         switch next {
         case .example: defaults.removeObject(forKey: "strap")
         case .mitbih: defaults.set("mitbih", forKey: "strap")
@@ -239,6 +256,7 @@ final class AppModel: ObservableObject {
         replay?.mark(nowMs: AppModel.now())
         do {
             try engine.startManual()
+            Haptics.app.signal(.recordingStarted)
             startedAt = AppModel.now()
             markerCount = 0
             justFinished = nil
@@ -251,7 +269,7 @@ final class AppModel: ObservableObject {
 
     func stopTap() {
         if keepGoing { keepGoing = false } // the core would stop at once: ask again first
-        else { _ = engine.stopTap() }
+        else if engine.stopTap() == .stopped { Haptics.app.signal(.recordingSaved) }
         tick()
         refreshList()
     }
@@ -281,6 +299,7 @@ final class AppModel: ObservableObject {
 
     func marker() {
         if engine.marker(source: .fieldTap) {
+            Haptics.app.signal(.marker)
             markerCount += 1
             paper.mark(markerCount)
         }
@@ -347,12 +366,16 @@ final class AppModel: ObservableObject {
                 return .failure(error)
             }
         }.value
+        if case .failure = result { Haptics.app.signal(.failure) }
         refreshList()
         return result
     }
 
     func delete(_ id: String) {
-        do { try engine.store.delete(id: id, confirmed: true) } catch { self.error = "Löschen ist gescheitert." }
+        do {
+            try engine.store.delete(id: id, confirmed: true)
+            Haptics.app.signal(.deleted)
+        } catch { self.error = "Löschen ist gescheitert." }
         refreshList()
     }
 }

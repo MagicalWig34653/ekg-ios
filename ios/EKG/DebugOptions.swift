@@ -15,6 +15,7 @@ struct DebugOptions {
     var freeBytes: Int64?
     var brokenFile = false
     var look: ColorScheme?
+    var hapticLog: String?
 
     init() {
         #if DEBUG
@@ -29,6 +30,7 @@ struct DebugOptions {
         noiseUv = value("-noise").flatMap(Double.init) // bad contact
         freeBytes = value("-freeMB").flatMap(Int64.init).map { $0 * 1_000_000 }
         brokenFile = args.contains("-brokenFile")
+        hapticLog = value("-hapticLog")
         look = value("-look").map { $0 == "dark" ? .dark : .light }
         // "-outage 6-18": the strap is gone during these seconds after the start
         if let parts = value("-outage")?.split(separator: "-").compactMap({ Int64($0) }), parts.count == 2 {
