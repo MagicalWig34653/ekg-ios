@@ -88,7 +88,8 @@ private struct RecordingStrip: View {
     var body: some View {
         let status = Status(item, active: item.id == model.activeId)
         let text = !karoo.ids.contains(item.id) ? status.text
-            : "vom Karoo · " + (karoo.justArrived.contains(item.id) && !status.special ? "gerade angekommen" : status.text)
+            : "vom Karoo · " + (karoo.justArrived.contains(item.id)
+                ? status.text.replacingOccurrences(of: Status.notExported, with: "gerade angekommen") : status.text)
         PaperStrip {
             Ends {
                 Text(item.id == model.justFinished ? "Gerade eben" : item.date.short).font(.paper(16, bold: true, relativeTo: .callout))
@@ -133,12 +134,11 @@ private struct RecordingStrip: View {
 struct Status {
     let text: String
     let duration: String
-    /// More to say than that it is not exported yet.
-    var special: Bool { text != "noch nicht exportiert" }
+    static let notExported = "noch nicht exportiert"
     var spokenDuration: String { duration.hasPrefix("-") ? "Dauer unbekannt" : "Dauer \(duration)" }
 
     init(_ s: RecordingSummary, active: Bool = false) {
-        let export = s.exported ? "exportiert" : "noch nicht exportiert"
+        let export = s.exported ? "exportiert" : Status.notExported
         duration = s.state == .unreadable ? "-:--:--" : Format.shared.duration(sec: s.durationSec)
         if active { text = "● läuft gerade" }
         else if s.state == .unreadable { text = "⚠ Datei nicht lesbar" }

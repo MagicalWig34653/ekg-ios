@@ -48,7 +48,7 @@ final class KarooTests: XCTestCase {
         shot("55-arriving-list")
         try karoo("slow 0")
         try arrives([first, big])
-        see("vom Karoo · gerade angekommen")
+        see("vom Karoo · ⚠ Lücken 0:03 · gerade angekommen")
         XCTAssertTrue(app.buttons["recording"].firstMatch.label.contains("Beispieldaten"), "sample data stay marked as such")
         try karoo("leave")
 
@@ -157,7 +157,7 @@ final class KarooTests: XCTestCase {
         app.alerts.buttons["Kopplung aufheben"].tap()
         label("displayRight", "nicht gekoppelt")
         Thread.sleep(forTimeInterval: 4)
-        XCTAssertEqual(app.staticTexts["displayRight"].label, "nicht gekoppelt")
+        label("displayRight", "nicht gekoppelt")
         XCTAssertEqual(try karoo.state().onPhone, [])
         XCTAssertFalse(try karoo.state().paired)
     }
@@ -172,7 +172,7 @@ final class KarooTests: XCTestCase {
         try hold(try karoo("one \(id)"))
         see("Bitte beide Apps offen lassen.")
         label("displaySummary", "kommt gerade an")
-        XCTAssertTrue(app.staticTexts["displayRight"].label.hasSuffix(" MB"), app.staticTexts["displayRight"].label)
+        XCTAssertTrue(display("displayRight", "label ENDSWITH ' MB'").exists)
         reached(20)
         shot("61-one-arriving")
 
@@ -199,7 +199,7 @@ final class KarooTests: XCTestCase {
         app.buttons["QR-Code scannen"].tap()
 
         // the sheet closes by itself, the recording is in the list, and only this one
-        see("vom Karoo · gerade angekommen")
+        see("vom Karoo · ⚠ Lücken 0:03 · gerade angekommen")
         label("displayBig", "1 Aufzeichnung")
         XCTAssertEqual(try karoo.state().onPhone, [id])
         shot("63-one-arrived")
@@ -217,7 +217,7 @@ final class KarooTests: XCTestCase {
         shot("64-expired")
         try hold(try karoo("one \(id)"))
         app.buttons["QR-Code scannen"].tap()
-        see("vom Karoo · gerade angekommen")
+        see("vom Karoo · ⚠ Lücken 0:03 · gerade angekommen")
     }
 
     /// What the simulator cannot produce, or only with another iPhone. Every reason has its own words and a way on.
@@ -243,7 +243,7 @@ final class KarooTests: XCTestCase {
         // allowed in the settings: it goes on by itself
         XCUIDevice.shared.press(.home)
         app.activate()
-        see("vom Karoo · gerade angekommen")
+        see("vom Karoo · ⚠ Lücken 0:03 · gerade angekommen")
     }
 
     func testTheCameraIsForbidden() {
@@ -298,11 +298,18 @@ final class KarooTests: XCTestCase {
     }
 
     private func label(_ id: String, _ text: String, timeout: TimeInterval = 15, line: UInt = #line) {
-        let found = app.staticTexts.matching(identifier: id).matching(NSPredicate(format: "label == %@", text)).firstMatch
-        XCTAssertTrue(found.waitForExistence(timeout: timeout), "\(id) is not \(text)", line: line)
+        XCTAssertTrue(display(id, "label == '\(text)'").waitForExistence(timeout: timeout), "\(id) is not \(text)", line: line)
     }
 
-    private var percent: Int { Int(app.staticTexts["displayBig"].label.prefix { $0.isNumber }) ?? -1 }
+    /// The list behind the sheet has a display too, so the text says which one is meant.
+    private func display(_ id: String, _ format: String) -> XCUIElement {
+        app.staticTexts.matching(identifier: id).matching(NSPredicate(format: format)).firstMatch
+    }
+
+    private var percent: Int {
+        let big = display("displayBig", "label ENDSWITH 'übertragen'")
+        return big.exists ? Int(big.label.prefix { $0.isNumber }) ?? -1 : -1
+    }
 
     private func reached(_ least: Int, line: UInt = #line) {
         let until = Date(timeIntervalSinceNow: 40)
