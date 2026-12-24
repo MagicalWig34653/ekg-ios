@@ -328,6 +328,62 @@ final class TransferTests: XCTestCase {
         XCTAssertEqual(try karoo.state().onPhone, [])
     }
 
+    func testDeletedBeforeTheKarooHeardOfIt() async throws {
+        let store = Store()
+        await (try await paired(store)).stop()
+        let id = try karoo("add")
+        let sum = SHA256.hash(data: try Data(contentsOf: folder.appendingPathComponent("karoo/\(id).journal"))).map { String(format: "%02x", $0) }.joined()
+        try Data("{\"taken\":{\"\(sum)\":\"\(id)\"},\"confirmed\":[]}".utf8).write(to: phoneFolder("phone").appendingPathComponent(".karoo.json"))
+        let before = try karoo.state().connections
+        await (try phone(store: store)).start()
+        try await eventually("asked again and again") { try karoo.state().connections > before + 1 }
+        XCTAssertEqual(try karoo.state().onPhone, [], "it is not here")
+        XCTAssertEqual(try here(), [], "and does not come back")
+    }
+
+    func testTheKarooKnowsWhatThePairedIPhoneHas() async throws {
+        let first = try karoo("add")
+        let store = Store()
+        let p = try phone(store: store)
+        _ = try await p.take(KarooCode(karoo("one \(first)")))
+        XCTAssertEqual(try karoo.state().onPhone, [first])
+        let pieces = try karoo.state().pieces
+        _ = try await p.take(KarooCode(karoo("pair")))
+        XCTAssertEqual(try karoo.state().onPhone, [first], "said again as the paired one")
+        XCTAssertEqual(try karoo.state().pieces, pieces, "but not fetched again")
+
+        // somebody else gets one by QR code: that says nothing about the paired iPhone
+        let second = try karoo("add")
+        _ = try await phone("friend", store: Store()).take(KarooCode(karoo("one \(second)")))
+        XCTAssertEqual(try here("friend"), [second])
+        XCTAssertEqual(try karoo.state().onPhone, [first])
+        // the paired one gets one by QR code
+        let third = try karoo("add")
+        _ = try await p.take(KarooCode(karoo("one \(third)")))
+        try karoo("leave")
+        await p.start()
+        try await eventually("all of them") { try karoo.state().onPhone.sorted() == [first, second, third] }
+        XCTAssertEqual(try here(), [first, second, third])
+    }
+
+    // MARK: Something else behind the QR code
+
+    func testWhatDoesNotKeepToTheProtocolGetsNowhere() async throws {
+        let expected: [(String, TransferError)] = [
+            ("old", .unreachable), ("huge", .damaged), ("negative", .damaged), ("noise", .damaged), ("deep", .damaged), ("array", .damaged), ("short", .damaged),
+            ("number", .damaged), ("path", .gone), ("endless", .gone), ("other", .damaged),
+        ]
+        for (what, error) in expected {
+            let connections = try karoo.state().connections
+            let store = Store()
+            let p = try phone(store: store)
+            await fails(error) { try await p.take(KarooCode(self.karoo("babble \(what)"))) }
+            XCTAssertEqual(try here(), [], what)
+            XCTAssertNil(store.load(), what)
+            if what == "old" { XCTAssertEqual(try karoo.state().connections, connections, "the iPhone does not say who it is") }
+        }
+    }
+
     func testNoSpace() async throws {
         let id = try karoo("add")
         let p = try phone(store: Store(), free: 1000)
@@ -375,7 +431,7 @@ final class TransferTests: XCTestCase {
     func testOnlySoundEntriesOfTheListCount() {
         let good: [String: Any] = ["id": "20261224-101112", "size": 100, "sha256": String(repeating: "a", count: 64), "source": "Polar\u{202E} H10\n"]
         XCTAssertEqual(KarooRecording(good)?.source, "Polar H10")
-        for (key, value) in [("id", "../../x"), ("id", "20261224-101112/../a"), ("size", 0), ("size", 1 << 40), ("sha256", "../x"), ("id", 5)] as [(String, Any)] {
+        for (key, value) in [("id", "../../x"), ("id", "20261224-101112/../a"), ("id", "20261224-101112\n"), ("size", 33 << 20), ("size", 0), ("size", 1 << 40), ("sha256", "../x"), ("id", 5)] as [(String, Any)] {
             XCTAssertNil(KarooRecording(good.merging([key: value]) { $1 }), "\(key) \(value)")
         }
     }

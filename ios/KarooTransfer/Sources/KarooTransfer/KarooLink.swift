@@ -10,13 +10,13 @@ struct KarooRecording: Equatable {
     /// What it was recorded with.
     let source: String?
 
-    /// 0 bytes or more than days of recording are not from the Karoo.
-    static let sizes: ClosedRange<Int64> = 1...(256 << 20)
+    /// More than 30 hours of recording are not from a Karoo.
+    static let sizes: ClosedRange<Int64> = 1...(32 << 20)
 
     init?(_ o: [String: Any]) {
-        guard let id = o["id"] as? String, id.range(of: "^[0-9]{8}-[0-9]{6}(-[0-9]{1,4})?$", options: .regularExpression) != nil,
+        guard let id = o["id"] as? String, id.range(of: #"\A[0-9]{8}-[0-9]{6}(-[0-9]{1,4})?\z"#, options: .regularExpression) != nil,
               let size = (o["size"] as? NSNumber)?.int64Value, KarooRecording.sizes.contains(size),
-              let sha256 = o["sha256"] as? String, sha256.range(of: "^[0-9a-f]{64}$", options: .regularExpression) != nil else { return nil }
+              let sha256 = o["sha256"] as? String, sha256.range(of: #"\A[0-9a-f]{64}\z"#, options: .regularExpression) != nil else { return nil }
         self.id = id
         self.size = size
         self.sha256 = sha256
@@ -57,7 +57,7 @@ final class KarooLink: @unchecked Sendable {
         do {
             try await link.connect(pin, patience)
             // the Karoo only takes a signature for exactly this connection, this Karoo and this QR code
-            guard let nonce = (try await link.read()["nonce"] as? String).flatMap({ Data(base64Encoded: $0) }), nonce.count == 32 else { throw TransferError.interrupted }
+            guard let nonce = (try await link.read()["nonce"] as? String).flatMap({ Data(base64Encoded: $0) }), nonce.count == 32 else { throw TransferError.damaged }
             var hello: [String: Any] = [
                 "key": try key.publicKey().base64EncodedString(), "name": name,
                 "signature": try key.sign(Data("ekg-transfer-1".utf8) + nonce + fingerprint + (code ?? Data())).base64EncodedString(),
@@ -187,7 +187,8 @@ final class KarooLink: @unchecked Sendable {
     private func read() async throws -> [String: Any] {
         let size = try await receive(4, 4).reduce(0) { $0 << 8 | Int($1) }
         guard (2...KarooLink.maxMessage).contains(size) else { throw TransferError.damaged }
-        guard let o = try JSONSerialization.jsonObject(with: try await receive(size, size)) as? [String: Any] else { throw TransferError.damaged }
+        let body = try await receive(size, size)
+        guard let o = try? JSONSerialization.jsonObject(with: body) as? [String: Any] else { throw TransferError.damaged }
         return o
     }
 

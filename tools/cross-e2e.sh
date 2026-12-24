@@ -12,7 +12,7 @@ if [ -z "${UDID:-}" ]; then # first round: build, start the simulator, then the 
   . "$ROOT/tools/java-home.sh"
   (cd "$ROOT/ios" && xcodegen generate -q)
   xcodebuild build-for-testing -project "$ROOT/ios/EKG.xcodeproj" -scheme EKG -destination "generic/platform=iOS Simulator" \
-    -derivedDataPath "$DD" -quiet
+    -derivedDataPath "$DD" ARCHS="$(uname -m)" -quiet
   UDID=$(xcrun simctl create "EKG cross $$" "iPhone 17e")
   trap 'xcrun simctl shutdown "$UDID" >/dev/null 2>&1 || true; xcrun simctl delete "$UDID"' EXIT
   xcrun simctl bootstatus "$UDID" -b >/dev/null

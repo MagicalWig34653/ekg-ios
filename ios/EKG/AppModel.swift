@@ -139,9 +139,8 @@ final class AppModel: ObservableObject {
         karoo = KarooSync(
             folder: recordingsDir, name: "iPhone",
             freeBytes: { [dir, free = debug.freeBytes] in free ?? AppModel.freeBytes(at: dir) },
-            check: { url in // the same reader the list uses; an unfinished or unknown file is no recording
-                guard try JournalReader.shared.read(file: PlatformFile(path: url.path)).status == .complete else { throw CocoaError(.fileReadCorruptFile) }
-            },
+            // the same reader the list uses, and only what a Karoo writes
+            check: { url in try JournalReader.shared.checkImport(file: PlatformFile(path: url.path)) },
             onArrival: { [weak self] _ in Task { @MainActor in self?.refreshList() } }
         )
         refreshList()

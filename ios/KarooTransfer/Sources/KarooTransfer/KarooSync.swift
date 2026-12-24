@@ -166,6 +166,7 @@ public actor KarooSync {
         defer { taking = nil }
         do {
             let taken = try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
+            if case .recording = taken { attempt = nil } // this key has done its work
             onState(.idle)
             return taken
         } catch {
@@ -190,8 +191,9 @@ public actor KarooSync {
                     id = try await fetch(r, link)
                     onArrival(id)
                 }
-                memory.confirmed.remove(r.sha256) // the page with the QR code waits for this answer, also the second time
-                try? await confirm(r, link) // it is here either way
+                // The page with the QR code waits for this answer. It is not remembered: the key was only for this one recording,
+                // a paired Karoo hears it again from the paired iPhone.
+                try? await link.received(r) // it is here either way
                 return .recording(id)
             } catch TransferError.interrupted where tries < 3 {
                 tries += 1
@@ -210,6 +212,7 @@ public actor KarooSync {
             throw error
         }
         memory.lastSync = nil
+        memory.confirmed = [] // a new pairing on the Karoo knows nothing yet
         remember()
         // paired is paired, also if the first fetching breaks off
         do { try await fetchNew(link) } catch { try Task.checkCancellation() }
@@ -277,8 +280,9 @@ public actor KarooSync {
         return id
     }
 
+    /** Only what is really here: whoever reads "on the iPhone" on the Karoo may delete it there. */
     private func confirm(_ r: KarooRecording, _ link: KarooLink) async throws {
-        guard !memory.confirmed.contains(r.sha256) else { return }
+        guard !memory.confirmed.contains(r.sha256), let id = memory.taken[r.sha256], FileManager.default.fileExists(atPath: file(id).path) else { return }
         try await link.received(r)
         memory.confirmed.insert(r.sha256)
         remember()
