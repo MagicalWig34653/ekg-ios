@@ -105,6 +105,7 @@ struct KeyStyle: ButtonStyle {
             .offset(y: down ? 4 : 0)
             .background(shape.fill(orange ? Palette.orangeSide : Palette.keySide).offset(y: 4))
             .background(shape.fill(Palette.keyShadow).padding(4).offset(y: down ? 4 : 9).blur(radius: down ? 2 : 7))
+            .compositingGroup() // a disabled key fades as a whole, its side must not show through the face
             .opacity(enabled ? 1 : 0.45)
             .contentShape(shape)
             .animation(calm ? nil : .easeOut(duration: 0.09), value: down)
