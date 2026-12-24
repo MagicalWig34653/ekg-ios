@@ -37,3 +37,13 @@ Helles Gerätegehäuse mit erhabenen Tasten, schwarze Punktanzeige, laufendes Sc
 | 24.12.2026 | Mit Beispieldaten zeigt die App weder Gurt-Akku noch „verbunden“, sondern „kein Gurt gewählt“ | über „Kein Gurt gefunden.“ stand sonst ein verbundener Gurt mit 87 % |
 | 24.12.2026 | Bei Beschwerden „aufhören und zum Arzt“ statt „Fahrt abbrechen“ | das iPhone zeichnet nicht nur beim Radfahren auf |
 | 24.12.2026 | Ein Testlauf ist entweder hell oder dunkel (Startargument `-look`), zwei getrennte Jobs auf GitHub | die ganzen Abläufe laufen wirklich in beiden Ansichten, und beide Jobs gleichzeitig |
+
+## Haptik (ab Build 4)
+
+| Datum | Entscheidung | Grund |
+|---|---|---|
+| 24.12.2026 | Haptik an einer Stelle (`ios/EKG/Haptics.swift`): Start kräftig, Marker kurz und fest, gestoppt und gespeichert als Erfolg, Gurt verbunden leicht; Gurt weg, schlechter Kontakt, Fehler und Löschen als Warnung; alle anderen erhabenen Tasten leicht beim Niederdrücken | Linos Wunsch zu Build 3; nie im Takt des Herzschlags |
+| 24.12.2026 | Gespielt wird nur mit den Rückmeldungen des Systems (`SystemHaptics.swift`) | sie beachten die Einstellung „Systemhaptik“ und schweigen im Hintergrund; ein verlorener Gurt bei ausgeschaltetem Bildschirm ist deshalb erst beim Öffnen zu spüren |
+| 24.12.2026 | „Beenden/Gespeichert“ ist das zweite Tippen auf „Stopp“; „Fertig“ ist eine gewöhnliche Taste | dann steht „gespeichert“ in der Anzeige |
+| 24.12.2026 | Jedes Ereignis einmal: Gurt weg erst nach 1 s, schlechter Kontakt erst wieder nach gutem, Speicherwarnung je Art einmal. Beispieldaten melden keinen Gurt, außer nach ihrem Aussetzer; das Freigeben des Gurts im Hintergrund ist kein Verlust | keine Dauer-Warnung, und ohne Gurt wird keiner behauptet |
+| 24.12.2026 | Streifen (Liste, Gurtwahl) und die Tab-Leiste bleiben ohne Haptik | nur die erhabenen Tasten haben einen Tastenhub |

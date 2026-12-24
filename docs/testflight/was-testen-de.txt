@@ -1,4 +1,5 @@
-Neu in diesem Build: das neue Aussehen. Die App sieht jetzt aus wie ein kleiner EKG-Schreiber mit Anzeige, laufendem Papierstreifen und einer großen orangen Taste. Alle Funktionen sind geblieben.
+Neu in diesem Build: ein neues App-Symbol, und die App ist jetzt zu spüren. Kräftig beim Start, kurz beim Marker, ein Erfolgszeichen beim Speichern, eine Warnung, wenn der Gurt weg ist oder schlecht anliegt, und ein leichtes Tippen bei den übrigen Tasten. Nie im Takt des Herzschlags.
+
 
 Bisher ist die App nur mit Beispieldaten geprüft, noch nie mit einem echten Gurt. Genau das ist dein Test:
 

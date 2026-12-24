@@ -7,6 +7,7 @@ import XCTest
  */
 final class E2ETests: XCTestCase {
     private var app = XCUIApplication()
+    private let hapticLog = NSTemporaryDirectory() + "haptics.log"
     private let look = ProcessInfo.processInfo.environment["LOOK"] ?? "light"
 
     override func setUp() {
@@ -145,6 +146,46 @@ final class E2ETests: XCTestCase {
         return showsMarker(picture) && app.staticTexts["displaySummary"].firstMatch.label.contains("keine Lücken")
     }
 
+    // MARK: Haptics (the app writes down every one it plays; the simulator cannot vibrate)
+
+    func testHapticsFollowTheEventsAndNeverTheHeartbeat() {
+        launch("-reset", "-outage", "9-21", "-hapticLog", hapticLog)
+        app.buttons["Verstanden"].tap()
+        var expected = ["keyPress"]
+        label("displayRight", contains: "Kontakt gut", timeout: 30)
+        played(expected) // connected sample data are no strap
+
+        app.buttons["Aufzeichnung starten"].tap()
+        app.buttons["Marker setzen"].tap()
+        expected += ["recordingStarted", "marker"] // no extra tap from the two keys
+        played(expected)
+
+        see("Kein Signal vom Gurt", contains: true, timeout: 40)
+        label("displayRight", contains: "Kontakt gut", timeout: 60)
+        expected += ["strapLost", "strapConnected"] // once each, not for the 12 s of the outage
+        played(expected)
+        Thread.sleep(forTimeInterval: 8) // a beating heart and a running recording: nothing
+        played(expected)
+
+        app.buttons["Stopp"].tap()
+        app.buttons["Stopp bestätigen"].tap()
+        XCTAssertTrue(app.buttons["Fertig"].waitForExistence(timeout: 5))
+        expected += ["keyPress", "recordingSaved"]
+        played(expected)
+        app.buttons["Fertig"].tap()
+        expected += ["keyPress"]
+
+        XCTAssertTrue(app.buttons["recording"].waitForExistence(timeout: 5))
+        app.buttons["recording"].tap()
+        XCTAssertTrue(app.buttons["more"].waitForExistence(timeout: 5))
+        app.buttons["more"].tap()
+        app.buttons["Löschen"].tap()
+        app.buttons["Endgültig löschen"].tap()
+        see("Noch keine Aufzeichnung.")
+        expected += ["keyPress", "deleted"]
+        played(expected)
+    }
+
     // MARK: Strap loss, abort, errors
 
     func testStrapLossIsShownAndStaysAsGap() {
@@ -206,7 +247,7 @@ final class E2ETests: XCTestCase {
     }
 
     func testRunningRecordingIsLockedAndFailedExportLeavesNothing() {
-        launch("-reset", "-exportFails", "-exportSeconds", "8")
+        launch("-reset", "-exportFails", "-exportSeconds", "8", "-hapticLog", hapticLog)
         app.buttons["Verstanden"].tap()
         app.buttons["Aufzeichnung starten"].tap()
         label("displayRight", contains: "Kontakt gut", timeout: 30)
@@ -234,6 +275,7 @@ final class E2ETests: XCTestCase {
         XCTAssertTrue(app.buttons["Noch einmal versuchen"].exists)
         gone("Export läuft")
         shot("15-export-failed")
+        XCTAssertEqual(haptics().filter { $0 == "failure" }.count, 1, "a failed export warns once")
     }
 
     // MARK: Strap choice
@@ -287,7 +329,7 @@ final class E2ETests: XCTestCase {
     // MARK: Less common states
 
     func testBadContactLowStorageAndUnreadableFile() {
-        launch("-reset", "-noise", "400", "-freeMB", "150", "-brokenFile")
+        launch("-reset", "-noise", "400", "-freeMB", "150", "-brokenFile", "-hapticLog", hapticLog)
         app.buttons["Verstanden"].tap()
         label("displayRight", contains: "Kontakt schlecht", timeout: 30)
         app.buttons["Aufzeichnung starten"].tap()
@@ -295,6 +337,8 @@ final class E2ETests: XCTestCase {
         see("Gurt anfeuchten", contains: true)
         label("displayRight", contains: "Kontakt schlecht", timeout: 30)
         shot("26-poor-contact-low-storage")
+        XCTAssertEqual(haptics().filter { $0 == "poorContact" }.count, 1, "poor before and after the start: one warning")
+        XCTAssertEqual(haptics().filter { $0 == "failure" }.count, 1, "low storage warns once")
         app.buttons["Verstanden"].tap()
         XCTAssertTrue(app.buttons["Verstanden"].waitForNonExistence(timeout: 3), "the storage hint must go away")
         gone("Nur noch 150 MB frei")
@@ -356,6 +400,17 @@ final class E2ETests: XCTestCase {
         app = XCUIApplication()
         app.launchArguments = args + ["-look", look]
         app.launch()
+    }
+
+    private func haptics() -> [String] {
+        (try? String(contentsOfFile: hapticLog, encoding: .utf8))?.split(separator: "\n").map(String.init) ?? []
+    }
+
+    /// Exactly these haptics since the launch, in this order; the last one may still be on its way.
+    private func played(_ expected: [String], file: StaticString = #filePath, line: UInt = #line) {
+        let deadline = Date().addingTimeInterval(5)
+        while haptics().count < expected.count, Date() < deadline { Thread.sleep(forTimeInterval: 0.2) }
+        XCTAssertEqual(haptics(), expected, file: file, line: line)
     }
 
     private func background(seconds: TimeInterval) {
