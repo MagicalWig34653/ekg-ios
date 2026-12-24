@@ -5,6 +5,18 @@ struct EKGApp: App {
     @StateObject private var model = AppModel()
     @Environment(\.scenePhase) private var phase
 
+    init() {
+        // Apple's bar with its own glass and selection; only the colours of the active item: orange symbol, label in text colour
+        let bar = UITabBarAppearance()
+        bar.configureWithDefaultBackground()
+        for item in [bar.stackedLayoutAppearance, bar.inlineLayoutAppearance, bar.compactInlineLayoutAppearance] {
+            item.selected.iconColor = UIColor(Palette.orange)
+            item.selected.titleTextAttributes = [.foregroundColor: UIColor(Palette.text)]
+        }
+        UITabBar.appearance().standardAppearance = bar
+        UITabBar.appearance().scrollEdgeAppearance = bar
+    }
+
     var body: some Scene {
         WindowGroup {
             RootView().environmentObject(model).environmentObject(model.live).environmentObject(model.karoo)
@@ -24,15 +36,13 @@ struct RootView: View {
             NoticeView()
         } else {
             TabView(selection: $model.tab) {
-                RecordView().toolbar(.hidden, for: .tabBar).tag(Tab.record)
-                ListView().toolbar(.hidden, for: .tabBar).tag(Tab.list)
+                RecordView()
+                    .tabItem { Label("Aufnahme", image: "TabRecord") }
+                    .tag(Tab.record)
+                ListView()
+                    .tabItem { Label("Aufzeichnungen", image: "TabList") }
+                    .tag(Tab.list)
             }
-            .overlay(alignment: .bottom) {
-                if model.tab == .record || model.opened.isEmpty {
-                    TabPill(tab: $model.tab).padding(.bottom, 18)
-                }
-            }
-            .ignoresSafeArea(edges: .bottom)
         }
     }
 }
