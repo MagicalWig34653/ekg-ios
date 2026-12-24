@@ -33,6 +33,14 @@ EKG_LOOK=dark tools/ios-e2e.sh                             # Abläufe im Simulat
 
 Die Bilder der Abläufe liegen danach in `ios/build/shots/`. Dieselben Tests laufen bei jedem Pull Request auf GitHub.
 
+Nur die Bilder der wichtigsten Ansichten, hell und dunkel, ohne Simulator auf dem eigenen Mac:
+
+```
+gh workflow run ci.yml                       # Job „Review pictures“, --ref <Zweig> für einen anderen Stand
+gh run list -w ci.yml -e workflow_dispatch   # Nummer des Laufs
+gh run download <Nummer> -D bilder           # review-pictures-light und -dark, 3 Tage lang
+```
+
 Für ein echtes iPhone oder TestFlight kommt das eigene Team in `ios/Signing.xcconfig` (nicht eingecheckt):
 
 ```

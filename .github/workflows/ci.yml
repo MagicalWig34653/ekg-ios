@@ -3,11 +3,13 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Manual runs take the review pictures (job "pictures") instead of the long iPhone test jobs.
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: ci-${{ github.ref }}
+  # the event is part of the group: a manual run must not cancel the push run of the same branch
+  group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   core:
@@ -26,6 +28,7 @@ jobs:
       - run: karoo/gradlew -p . :core:test
   ios:
     name: iPhone E2E (${{ matrix.look }})
+    if: github.event_name != 'workflow_dispatch'
     runs-on: xcode-27
     timeout-minutes: 60
     strategy:
@@ -53,3 +56,37 @@ jobs:
           name: screenshots-${{ matrix.look }}
           path: ios/build/shots
           retention-days: 3
+  pictures:
+    name: Review pictures (iPhone, ${{ matrix.look }})
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: xcode-27
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        look: [light, dark]
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
+      EKG_LOOK: ${{ matrix.look }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: true
+      - run: echo "JAVA_HOME=$JAVA_HOME_25_arm64" >> "$GITHUB_ENV"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.konan
+          key: konan-${{ runner.os }}-${{ hashFiles('build.gradle.kts') }}
+      - run: command -v xcodegen || brew install xcodegen
+      # the two flows that pass through the main views; the full set runs on pushes and pull requests
+      - run: >
+          tools/ios-e2e.sh
+          -only-testing:EKGUITests/E2ETests/testFirstStartRecordListExportDelete
+          -only-testing:EKGUITests/E2ETests/testEmptyListAndStrapChoice
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: review-pictures-${{ matrix.look }}
+          path: ios/build/shots
+          retention-days: 3
+          if-no-files-found: error
