@@ -16,6 +16,8 @@ struct DebugOptions {
     var brokenFile = false
     var look: ColorScheme?
     var hapticLog: String?
+    /// The text of a QR code from the Karoo, as long as there is no page to scan it.
+    var karooCode: String?
 
     init() {
         #if DEBUG
@@ -31,6 +33,7 @@ struct DebugOptions {
         freeBytes = value("-freeMB").flatMap(Int64.init).map { $0 * 1_000_000 }
         brokenFile = args.contains("-brokenFile")
         hapticLog = value("-hapticLog")
+        karooCode = value("-karooCode")
         look = value("-look").map { $0 == "dark" ? .dark : .light }
         // "-outage 6-18": the strap is gone during these seconds after the start
         if let parts = value("-outage")?.split(separator: "-").compactMap({ Int64($0) }), parts.count == 2 {

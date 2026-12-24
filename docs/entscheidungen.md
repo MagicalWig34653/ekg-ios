@@ -48,3 +48,16 @@ Helles Gerätegehäuse mit erhabenen Tasten, schwarze Punktanzeige, laufendes Sc
 | 24.12.2026 | „Beenden/Gespeichert“ ist das zweite Tippen auf „Stopp“; „Fertig“ ist eine gewöhnliche Taste | dann steht „gespeichert“ in der Anzeige |
 | 24.12.2026 | Jedes Ereignis einmal: Gurt weg erst nach 1 s, schlechter Kontakt erst wieder nach gutem, Speicherwarnung je Art einmal. Beispieldaten melden keinen Gurt, außer nach ihrem Aussetzer; das Freigeben des Gurts im Hintergrund ist kein Verlust | keine Dauer-Warnung, und ohne Gurt wird keiner behauptet |
 | 24.12.2026 | Streifen (Liste, Gurtwahl) und die Tab-Leiste bleiben ohne Haptik | nur die erhabenen Tasten haben einen Tastenhub |
+
+## Übertragen vom Karoo (ohne Ansichten, die stehen zur Freigabe)
+
+| Datum | Entscheidung | Grund |
+|---|---|---|
+| 24.12.2026 | Der Karoo bietet an, das iPhone holt; beide Seiten sprechen dasselbe Protokoll (`karoo/transfer`), auch im Test: die iPhone-Seite läuft gegen den echten Server des Karoo | ein nachgebauter Gegenspieler hätte dieselben Denkfehler wie der Code |
+| 24.12.2026 | Übertragen wird das Journal, nicht der Export | das iPhone zeigt und exportiert es wie eine eigene Aufzeichnung; der Kern im iPhone liest deshalb jetzt auch Journal Version 2 |
+| 24.12.2026 | Nur Bordmittel: Network.framework (TLS 1.3), CryptoKit, Schlüsselbund; keine Pakete von anderen | weniger Fremdes an der Stelle, die Gesundheitsdaten schützt |
+| 24.12.2026 | Ein Karoo je iPhone; neu koppeln ersetzt die alte Kopplung, jeder QR-Code bringt neue Schlüssel | einfacher zu verstehen, und es bleibt nie ein alter Zugang übrig |
+| 24.12.2026 | Geholt wird nur bei offener App und solange das iPhone selbst nichts aufzeichnet | Linos Wahl: beide Apps offen reicht; eine Aufnahme geht immer vor |
+| 24.12.2026 | Erkannt wird eine Aufzeichnung an ihrer Prüfsumme; was auf dem iPhone gelöscht wurde, kommt nicht von selbst zurück | keine Doppelten, und Löschen bleibt Löschen |
+| 24.12.2026 | Beispieldaten vom Karoo bleiben auch auf dem iPhone als solche gestempelt | sie dürfen nie wie ein echtes EKG aussehen |
+| 24.12.2026 | Bis es die Ansichten gibt, kommt der Text des QR-Codes nur im Debug-Build über das Startargument `-karooCode` | die Ansichten baut erst jemand, wenn sie freigegeben sind |

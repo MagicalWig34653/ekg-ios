@@ -23,7 +23,19 @@ jobs:
           distribution: temurin
           java-version: 25
       - uses: gradle/actions/setup-gradle@v4
-      - run: karoo/gradlew -p . :core:test
+      - run: karoo/gradlew -p . :core:test :transfer:test
+  transfer:
+    name: Transfer from the Karoo
+    runs-on: xcode-27
+    timeout-minutes: 20
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: true
+      - run: echo "JAVA_HOME=$JAVA_HOME_25_arm64" >> "$GITHUB_ENV"
+      - run: tools/transfer-test.sh
   ios:
     name: iPhone E2E (${{ matrix.look }})
     runs-on: xcode-27

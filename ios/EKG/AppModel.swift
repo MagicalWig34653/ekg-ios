@@ -1,4 +1,5 @@
 import EkgCore
+import KarooTransfer
 import SwiftUI
 
 enum Tab { case record, list }
@@ -59,6 +60,10 @@ final class AppModel: ObservableObject {
     let debug = DebugOptions()
     private let defaults = UserDefaults.standard
     private var engine: EkgEngine!
+    private var karoo: KarooSync!
+    /// The change of [karoo] under way: its starts and stops must not overtake each other.
+    private var karooChange: Task<Void, Never>?
+    private var karooMayRun = false
     private var replay: ReplayH10?
     private var ble: BleRadio?
     private var timer: Timer?
@@ -131,9 +136,19 @@ final class AppModel: ObservableObject {
             strapName: { [unowned self] in MainActor.assumeIsolated { self.choice.name } },
             sampleRateHz: 130
         )
+        karoo = KarooSync(
+            folder: recordingsDir, name: "iPhone",
+            freeBytes: { [dir, free = debug.freeBytes] in free ?? AppModel.freeBytes(at: dir) },
+            check: { url in // the same reader the list uses; an unfinished or unknown file is no recording
+                guard try JournalReader.shared.read(file: PlatformFile(path: url.path)).status == .complete else { throw CocoaError(.fileReadCorruptFile) }
+            },
+            onArrival: { [weak self] _ in Task { @MainActor in self?.refreshList() } }
+        )
         refreshList()
         newPaper()
         tick()
+        updateKaroo()
+        if let code = debug.karooCode { take(code) }
         let t = Timer(timeInterval: 0.2, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.tick() } }
         RunLoop.main.add(t, forMode: .common)
         timer = t
@@ -142,8 +157,11 @@ final class AppModel: ObservableObject {
     nonisolated static func now() -> Int64 { Int64(Date().timeIntervalSince1970 * 1000) }
 
     private func freeBytes() -> Int64 {
-        if let free = debug.freeBytes { return free }
-        let v = try? recordingsDir.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+        debug.freeBytes ?? AppModel.freeBytes(at: recordingsDir)
+    }
+
+    nonisolated private static func freeBytes(at dir: URL) -> Int64 {
+        let v = try? dir.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
         return v?.volumeAvailableCapacityForImportantUsage ?? Int64.max
     }
 
@@ -171,6 +189,7 @@ final class AppModel: ObservableObject {
         guard engine != nil, !resting else { return }
         replay?.pump(nowMs: AppModel.now())
         engine.tick()
+        updateKaroo()
         if inBackground { // nothing to draw; without a recording let go of the strap, or it never switches off
             if engine.activeId == nil {
                 resting = true
@@ -212,11 +231,36 @@ final class AppModel: ObservableObject {
     func setBackground(_ background: Bool) {
         guard background != inBackground else { return }
         inBackground = background
+        updateKaroo()
         if resting && !background {
             resting = false
             engine.applySettings() // connect again at once
         }
         tick()
+    }
+
+    // MARK: Karoo
+
+    /** Recordings only come from the Karoo while the app is open and this iPhone records nothing itself. */
+    private func updateKaroo() {
+        let may = !inBackground && engine.activeId == nil
+        guard may != karooMayRun else { return }
+        karooMayRun = may
+        karooChange = Task { [karoo, karooChange] in
+            await karooChange?.value
+            if may { await karoo!.start() } else { await karoo!.stop() }
+        }
+    }
+
+    /** A QR code of the Karoo: pairs, or fetches one recording. */
+    private func take(_ text: String) {
+        guard karooMayRun else { return }
+        Task { [karoo] in
+            do {
+                _ = try await karoo!.take(KarooCode(text))
+            } catch { self.error = "Vom Karoo kam nichts an: \(error)" }
+            if karooMayRun { await karoo!.start() }
+        }
     }
 
     private func recent() -> [Int16] {

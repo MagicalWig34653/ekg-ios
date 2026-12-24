@@ -11,3 +11,6 @@ dependencyResolutionManagement {
 rootProject.name = "ekg-ios"
 include(":core")
 project(":core").projectDir = file("karoo/core")
+// the server of the Karoo, for the tests of the transfer
+include(":transfer")
+project(":transfer").projectDir = file("karoo/transfer")

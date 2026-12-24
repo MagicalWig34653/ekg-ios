@@ -13,10 +13,15 @@ settings:
     SWIFT_VERSION: "5.0"
     MARKETING_VERSION: "0.1"
     CURRENT_PROJECT_VERSION: 1
+packages:
+  KarooTransfer:
+    path: KarooTransfer
 targets:
   EKG:
     type: application
     platform: iOS
+    dependencies:
+      - package: KarooTransfer
     sources:
       - EKG
       - path: ../karoo/core/src/jvmMain/resources/ekg/mitbih-100.i16
@@ -30,6 +35,8 @@ targets:
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         NSBluetoothAlwaysUsageDescription: EKG verbindet sich mit deinem Brustgurt (Polar H10), um das EKG aufzuzeichnen.
+        NSLocalNetworkUsageDescription: EKG holt fertige Aufzeichnungen von deinem Karoo, wenn beide im selben WLAN sind.
+        NSBonjourServices: [_krsync._tcp]
         UIBackgroundModes: [bluetooth-central]
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
@@ -53,7 +60,7 @@ targets:
     type: bundle.ui-testing
     platform: iOS
     # the running paper and the haptics are checked without the app
-    sources: [EKGUITests, EKG/LivePaper.swift, EKG/Haptics.swift]
+    sources: [EKGUITests, EKG/LivePaper.swift, EKG/Haptics.swift, KarooTransfer/Tests/KarooTransferTests/DemoKaroo.swift]
     dependencies:
       - target: EKG
     settings:
