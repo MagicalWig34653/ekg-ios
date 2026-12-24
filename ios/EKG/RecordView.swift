@@ -29,13 +29,13 @@ struct RecordView: View {
         // The keys stay fixed above the tab bar, never behind it and never only after scrolling
         .safeAreaInset(edge: .bottom, spacing: 0) {
             HStack(spacing: 20) { keys }
-                .padding(EdgeInsets(top: 10, leading: 20, bottom: 98, trailing: 20))
+                .padding(EdgeInsets(top: 10, leading: 20, bottom: 16, trailing: 20))
                 .background { // long hints scroll behind the keys
                     LinearGradient(stops: [.init(color: Palette.bodyBottom.opacity(0), location: 0), .init(color: Palette.bodyBottom, location: 0.1)],
                                    startPoint: .top, endPoint: .bottom)
+                        .ignoresSafeArea(edges: .bottom) // down to the screen edge, behind the tab bar
                 }
         }
-        .ignoresSafeArea(edges: .bottom)
         .background(DeviceBody())
         .sheet(isPresented: $showingStrap) { StrapView() }
         .alert("Fehler", isPresented: Binding(get: { model.error != nil }, set: { if !$0 { model.error = nil } })) {
