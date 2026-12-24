@@ -46,7 +46,7 @@ struct RecordingLiveActivity: Widget {
                 if shown.kind == .running, shown.state.showsPulse, shown.state.pulse != nil {
                     Text(shown.pulse).font(Ink.dots(15)).foregroundStyle(Ink.orange).accessibilityLabel(shown.pulseLabel)
                 } else {
-                    Dot(shown: shown)
+                    MinimalMark(shown: shown)
                 }
             }
             .widgetURL(Ink.recordings)
@@ -256,6 +256,23 @@ private struct Dot: View {
         case .saved: "Gespeichert"
         case .stale: "Stand unbekannt"
         }
+    }
+}
+
+/// The smallest form has no room for a word: each state that needs a look has its own sign, not only its own colour.
+private struct MinimalMark: View {
+    let shown: Shown
+
+    var body: some View {
+        Group {
+            switch shown.kind {
+            case .running: Dot(shown: shown)
+            case .lost: Image(systemName: "exclamationmark").foregroundStyle(Ink.red).accessibilityLabel("Gurt verloren")
+            case .saved: Image(systemName: "checkmark").foregroundStyle(Ink.green).accessibilityLabel("Gespeichert")
+            case .stale: Image(systemName: "questionmark").foregroundStyle(Ink.amber).accessibilityLabel("Stand unbekannt")
+            }
+        }
+        .font(.system(size: 14, weight: .bold))
     }
 }
 
