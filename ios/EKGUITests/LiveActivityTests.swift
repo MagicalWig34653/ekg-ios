@@ -53,9 +53,13 @@ extension E2ETests {
         XCTAssertTrue(row.label.contains("1 Marker"), row.label)
     }
 
-    /** A lost strap: shown with its duration, one notification after 30 s, then back; pulse off takes the pulse away. */
+    /**
+     * A lost strap: shown with its duration, one notification after 30 s, then back; pulse off takes the pulse away.
+     * The simulator suspends the locked app and has no strap whose packets wake it, so a key on the lock screen wakes it
+     * to see the return (on the phone every packet does).
+     */
     func testLockScreenShowsStrapLossNotifiesOnceAndCanHidePulse() {
-        launch("-reset", "-askNotifications", "-outage", "12-62")
+        launch("-reset", "-askNotifications", "-outage", "10-150")
         app.buttons["Verstanden"].tap()
         app.buttons["Aufzeichnung starten"].tap()
         let started = Date()
@@ -66,13 +70,19 @@ extension E2ETests {
         let notification = springboard.descendants(matching: .any)
             .matching(NSPredicate(format: "label CONTAINS %@", "Seit 30 s kein Signal")).firstMatch
         XCTAssertFalse(notification.exists, "not before 30 s")
-        XCTAssertTrue(notification.waitForExistence(timeout: 60), "no notification about the lost strap")
-        XCTAssertGreaterThan(Date().timeIntervalSince(started), 40, "the notification came too early")
+        if !notification.waitForExistence(timeout: 90) {
+            print(springboard.debugDescription)
+            systemShot("99-notification-missing")
+            XCTFail("no notification about the lost strap")
+        }
+        XCTAssertGreaterThan(Date().timeIntervalSince(started), 38, "the notification came too early")
         allowLiveActivity()
         systemShot("45-lock-strap-lost")
+        Thread.sleep(forTimeInterval: max(0, 160 - Date().timeIntervalSince(started))) // the strap is back
+        key("Marker setzen").tap() // wakes the app
         onLockScreen("Aufzeichnung läuft")
         onLockScreen("Puls 72")
-        XCTAssertFalse(notification.exists, "the old warning stays after the strap is back")
+        XCTAssertTrue(notification.waitForNonExistence(timeout: 10), "the old warning stays after the strap is back")
 
         unlock()
         app.activate()

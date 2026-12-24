@@ -253,6 +253,7 @@ struct DisplayPanel<Bottom: View>: View {
                     .fixedSize()
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(pulse == "--" ? "Puls unbekannt" : "Puls \(pulse)")
+                    .accessibilityAddTraits(.isStaticText)
                     .accessibilityIdentifier("displayPulse")
                 }
             }
