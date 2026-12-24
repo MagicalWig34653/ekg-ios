@@ -58,9 +58,10 @@ jobs:
           key: konan-${{ runner.os }}-${{ hashFiles('build.gradle.kts') }}
       - run: command -v xcodegen || brew install xcodegen
       - run: tools/ios-e2e.sh
-      - if: always()
+      - if: failure()
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: screenshots-${{ matrix.look }}
           path: ios/build/shots
-          retention-days: 7
+          retention-days: 3
