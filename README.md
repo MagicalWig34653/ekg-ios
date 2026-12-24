@@ -10,7 +10,19 @@ Ohne Gurt läuft sie mit deutlich gestempelten Beispieldaten.
 | ![Aufnahme, hell](docs/screenshots/recording-light.jpg) | ![Aufnahme, dunkel](docs/screenshots/recording-dark.jpg) | ![Liste](docs/screenshots/list-light.jpg) | ![Eine Aufzeichnung](docs/screenshots/detail-light.jpg) |
 
 Stand: Version 0.1 in der Testphase. Geprüft mit nachgespielten H10-Paketen, noch nicht mit einem echten Gurt.
-Die Daten bleiben auf dem iPhone, die App hat keinen Netzverkehr.
+Die Daten bleiben auf dem iPhone, ins Internet geht die App nie. Nur wenn du Aufzeichnungen vom Karoo holst, spricht sie im WLAN
+direkt mit ihm.
+
+## Aufzeichnungen vom Karoo
+
+Was [EKG für den Karoo](https://github.com/MagicalWig34653/ekg-karoo) auf der Fahrt aufgezeichnet hat, holt die App ohne Kabel:
+
+- **Alle, von selbst:** einmal koppeln. Danach kommen neue Aufzeichnungen, sobald beide Apps offen und im selben WLAN sind.
+- **Nur eine:** am Karoo die Aufzeichnung öffnen, auf „Ans iPhone übertragen“ tippen und den QR-Code scannen.
+
+Beides beginnt unter „Aufzeichnungen“ oben links mit „Karoo“. Die Verbindung ist verschlüsselt (TLS 1.3), das iPhone prüft den Karoo
+am Fingerabdruck aus dem QR-Code. Bricht sie ab, geht es danach an derselben Stelle weiter. Während einer Aufzeichnung ruht das Holen,
+im Hintergrund auch. Unterwegs reicht der Persönliche Hotspot des iPhones.
 
 ## Aufbau
 
@@ -29,6 +41,8 @@ cd ekg-ios
 (cd ios && xcodegen generate && open EKG.xcodeproj)        # in Xcode ansehen
 (. tools/java-home.sh && karoo/gradlew -p . :core:test)    # Tests des Kerns
 EKG_LOOK=dark tools/ios-e2e.sh                             # Abläufe im Simulator, ohne EKG_LOOK hell
+tools/transfer-test.sh                                     # Übertragen gegen den echten Server der Karoo-App
+tools/cross-e2e.sh ../ekg-karoo                            # beide Apps zusammen: Karoo im Emulator, iPhone im Simulator
 ```
 
 Die Bilder der Abläufe liegen danach in `ios/build/shots/`. Dieselben Tests laufen bei jedem Pull Request auf GitHub.
@@ -44,9 +58,10 @@ DEVELOPMENT_TEAM = <Team-ID>
 ## Offen
 
 - Verbinden, Wiederverbinden und lange Aufnahmen am echten H10 (Liste in `docs/bluetooth-h10.md`).
+- QR-Code mit der Kamera scannen, echtes WLAN und Persönlicher Hotspot (der Simulator hat keine Kamera und kein eigenes Netz).
 - Bedienung mit VoiceOver ist vorbereitet, aber nicht geprüft.
 - Vorgetäuscht nur im Debug-Bau (`ios/EKG/DebugOptions.swift`): Bluetooth-Zustände, gefundener Gurt, Gurtverlust, schlechter Kontakt,
-  knapper Speicher, unlesbare Datei, gescheiterter und langsamer Export.
+  knapper Speicher, unlesbare Datei, gescheiterter und langsamer Export; der QR-Code vor der Kamera und Gründe, warum vom Karoo nichts kommt.
 
 ## Lizenz
 

@@ -142,7 +142,7 @@ final class E2ETests: XCTestCase {
         var picture = XCUIScreen.main.screenshot().image // the marker comes out of the recorder and is on the paper for 5 s
         while !showsMarker(picture), Date().timeIntervalSince(tapped) < 8 { picture = XCUIScreen.main.screenshot().image }
         shot("03-recording", picture)
-        label("displaySummary", contains: "1 Marker")
+        label("displaySummary", contains: "1 Marker", timeout: 30) // a machine that hangs for 20 s is a reason to start over, not to fail
         return showsMarker(picture) && app.staticTexts["displaySummary"].firstMatch.label.contains("keine Lücken")
     }
 

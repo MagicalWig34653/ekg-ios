@@ -48,3 +48,25 @@ Helles Gerätegehäuse mit erhabenen Tasten, schwarze Punktanzeige, laufendes Sc
 | 24.12.2026 | „Beenden/Gespeichert“ ist das zweite Tippen auf „Stopp“; „Fertig“ ist eine gewöhnliche Taste | dann steht „gespeichert“ in der Anzeige |
 | 24.12.2026 | Jedes Ereignis einmal: Gurt weg erst nach 1 s, schlechter Kontakt erst wieder nach gutem, Speicherwarnung je Art einmal. Beispieldaten melden keinen Gurt, außer nach ihrem Aussetzer; das Freigeben des Gurts im Hintergrund ist kein Verlust | keine Dauer-Warnung, und ohne Gurt wird keiner behauptet |
 | 24.12.2026 | Streifen (Liste, Gurtwahl) und die Tab-Leiste bleiben ohne Haptik | nur die erhabenen Tasten haben einen Tastenhub |
+
+## Übertragen vom Karoo
+
+| Datum | Entscheidung | Grund |
+|---|---|---|
+| 24.12.2026 | Der Karoo bietet an, das iPhone holt; beide Seiten sprechen dasselbe Protokoll (`karoo/transfer`), auch im Test: die iPhone-Seite läuft gegen den echten Server des Karoo | ein nachgebauter Gegenspieler hätte dieselben Denkfehler wie der Code |
+| 24.12.2026 | Übertragen wird das Journal, nicht der Export | das iPhone zeigt und exportiert es wie eine eigene Aufzeichnung; der Kern im iPhone liest deshalb jetzt auch Journal Version 2 |
+| 24.12.2026 | Nur Bordmittel: Network.framework (TLS 1.3), CryptoKit, Schlüsselbund; keine Pakete von anderen | weniger Fremdes an der Stelle, die Gesundheitsdaten schützt |
+| 24.12.2026 | Ein Karoo je iPhone; neu koppeln ersetzt die alte Kopplung, jeder QR-Code bringt neue Schlüssel | einfacher zu verstehen, und es bleibt nie ein alter Zugang übrig |
+| 24.12.2026 | Geholt wird nur bei offener App und solange das iPhone selbst nichts aufzeichnet | Linos Wahl: beide Apps offen reicht; eine Aufnahme geht immer vor |
+| 24.12.2026 | Erkannt wird eine Aufzeichnung an ihrer Prüfsumme; was auf dem iPhone gelöscht wurde, kommt nicht von selbst zurück | keine Doppelten, und Löschen bleibt Löschen |
+| 24.12.2026 | Dem Karoo bestätigt das iPhone nur, was wirklich da ist, und nach neuem Koppeln alles noch einmal | nach „auf dem iPhone“ wird am Karoo vielleicht gelöscht |
+| 24.12.2026 | Von außen kommt nur herein, was ein Karoo schreibt: vollständig, höchstens 32 MB und zwei Tage lang | alles andere kann keine Fahrt sein |
+| 24.12.2026 | Beispieldaten vom Karoo bleiben auch auf dem iPhone als solche gestempelt | sie dürfen nie wie ein echtes EKG aussehen |
+| 24.12.2026 | Alles zum Karoo liegt hinter einer Taste „Karoo“ über den Aufzeichnungen, der Punkt darin zeigt die Kopplung | wie die Gurt-Taste auf der Aufnahme; ein dritter Bereich in der Leiste wäre für einmal Koppeln zu viel |
+| 24.12.2026 | Kommt etwas von selbst, zeigt es nur die Anzeige der Liste; keine Mitteilung, kein Dialog, keine Haptik | es ist der Normalfall und soll nicht stören; Haptik gibt es nur nach einem QR-Code, weil die Person dann wartet |
+| 24.12.2026 | Nach einer einzelnen Aufzeichnung schließt sich das Blatt von selbst, nach dem Koppeln nicht | die eine liegt oben in der Liste; nach dem Koppeln soll man sehen, was ab jetzt gilt |
+| 24.12.2026 | „Schließen“ während des ersten Holens nach dem Koppeln bricht nichts ab, „Abbrechen“ bei einer einzelnen schon; das Angekommene bleibt in beiden Fällen | gekoppelt läuft es ohnehin von selbst weiter |
+| 24.12.2026 | Jeder Grund, warum nichts kommt, hat eigene Worte und genau eine Taste, die weiterhilft | „Fehler“ hilft niemandem |
+| 24.12.2026 | Kommt die App aus den Einstellungen oder der Netzwerk-Frage von iOS zurück, versucht sie denselben QR-Code noch einmal | iOS sagt nicht, wann die Frage beantwortet ist; sonst bliebe „Netzwerk gesperrt“ stehen, obwohl es erlaubt wurde |
+| 24.12.2026 | Die Kamera zeigt, wo das Objektiv in der Nähe unscharf ist, zweifach vergrößert | der QR-Code am Karoo ist nur 3 cm breit; so hält man das iPhone von selbst weiter weg |
+| 24.12.2026 | Im Simulator steht der Text des QR-Codes in einer Datei (`-cameraFile`, nur im Debug-Build) | er hat keine Kamera; alles hinter der Kamera läuft im Test wie auf dem Gerät |

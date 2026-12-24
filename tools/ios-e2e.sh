@@ -8,6 +8,14 @@ ROOT="$PWD"
 [ -f karoo/settings.gradle.kts ] || { echo "Submodule missing: git submodule update --init" >&2; exit 1; }
 . tools/java-home.sh
 (cd ios && xcodegen generate -q)
+# the Karoo for KarooTests: the real server with sample data, on 127.0.0.1 only
+WORK=$(mktemp -d)
+karoo/gradlew -p . -q :transfer:demoClasspath > "$WORK/classpath" # the first build takes minutes on a fresh machine
+"$JAVA_HOME/bin/java" -cp "$(tail -1 "$WORK/classpath")" ekg.transfer.DemoKarooKt "$WORK/karoo" > "$WORK/control" &
+KAROO=$!
+trap 'kill $KAROO; rm -r "$WORK"' EXIT
+for _ in $(seq 100); do [ -s "$WORK/control" ] && break; sleep 0.1; done
+KAROO_CONTROL=$(cut -d" " -f2 "$WORK/control")
 # Newest installed iOS with an iPhone 17e, the device of the screenshots. The same iOS can be installed twice, once only
 # for another device, so runtimes without it come last.
 read -r DEVICE RUNTIME < <(xcrun simctl list -j runtimes | python3 -I -c '
@@ -19,10 +27,10 @@ runtime = max((r for r in json.load(sys.stdin)["runtimes"] if r["isAvailable"] a
 print((preferred(runtime) or phones(runtime)[-1:])[0], runtime["identifier"])')
 echo "Simulator: $DEVICE, $RUNTIME, look: ${EKG_LOOK:-light}"
 UDID=$(xcrun simctl create "EKG E2E $$" "$DEVICE" "$RUNTIME")
-trap 'xcrun simctl shutdown "$UDID" >/dev/null 2>&1 || true; xcrun simctl delete "$UDID"' EXIT
+trap 'kill $KAROO; rm -r "$WORK"; xcrun simctl shutdown "$UDID" >/dev/null 2>&1 || true; xcrun simctl delete "$UDID"' EXIT
 xcrun simctl bootstatus "$UDID" -b >/dev/null # the first start takes minutes on a small machine; do not test meanwhile
 status=0
-TEST_RUNNER_LOOK="${EKG_LOOK:-light}" TEST_RUNNER_SHOTS_DIR="${EKG_SHOTS_DIR:-$ROOT/ios/build/shots}" xcodebuild test -project ios/EKG.xcodeproj -scheme EKG \
+TEST_RUNNER_LOOK="${EKG_LOOK:-light}" TEST_RUNNER_KAROO_CONTROL="$KAROO_CONTROL" TEST_RUNNER_SHOTS_DIR="${EKG_SHOTS_DIR:-$ROOT/ios/build/shots}" xcodebuild test -project ios/EKG.xcodeproj -scheme EKG \
   -destination "id=$UDID" -derivedDataPath "${EKG_DERIVED_DATA:-ios/build/dd}" -collect-test-diagnostics never \
   -parallel-testing-enabled NO "$@" || status=$?
 

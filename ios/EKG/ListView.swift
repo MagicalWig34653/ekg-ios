@@ -4,11 +4,12 @@ import SwiftUI
 /** The tray: every recording is a torn-off strip, the newest on top. */
 struct ListView: View {
     @EnvironmentObject private var model: AppModel
+    @EnvironmentObject private var karoo: Karoo
 
     var body: some View {
         NavigationStack(path: $model.opened) {
             VStack(spacing: 0) {
-                TopRow {} trailing: {}
+                TopRow { karooKey } trailing: {}
                 display
                 Tray {
                     if model.recordings.isEmpty { empty }
@@ -26,9 +27,33 @@ struct ListView: View {
             .navigationDestination(for: String.self) { id in DetailView(id: id).toolbar(.hidden, for: .tabBar) }
             .onAppear { model.refreshList() }
         }
+        .sheet(isPresented: $karoo.showing) { KarooView() }
     }
 
-    private var display: some View {
+    private var karooKey: some View {
+        let paired = karoo.since != nil && !karoo.forgotten
+        return Button { karoo.showing = true } label: {
+            SmallKeyLabel {
+                Circle().fill(paired ? Palette.linked : Palette.hole).frame(width: 9, height: 9)
+                Text("Karoo")
+            }
+        }
+        .buttonStyle(KeyStyle())
+        .fixedSize()
+        .accessibilityLabel(paired ? "Karoo, gekoppelt" : "Karoo")
+        .accessibilityHint("Holt Aufzeichnungen vom Karoo")
+        .accessibilityIdentifier("karooKey")
+    }
+
+    @ViewBuilder private var display: some View {
+        if let a = karoo.arriving {
+            DisplayPanel(left: "neu vom Karoo", right: a.amount, big: "\(a.percent)%", bigLabel: "\(a.percent) % übertragen") {
+                DisplayPair(left: a.start?.short ?? "", right: "kommt gerade an")
+            }
+        } else { tally }
+    }
+
+    private var tally: some View {
         let n = model.recordings.count
         let bytes = model.recordings.reduce(Int64(0)) { $0 + $1.sizeBytes }
         return DisplayPanel(left: "Aufzeichnungen", right: n == 0 ? "" : Format.shared.bytes(n: bytes),
@@ -40,6 +65,7 @@ struct ListView: View {
     @ViewBuilder private var empty: some View {
         TextStrip(title: "Noch keine Aufzeichnung.") {
             Text("Starte sie unter „Aufnahme“ mit der orangen Taste.")
+            Text("Oder hole sie vom Karoo: oben links auf „Karoo“ tippen.")
             if model.choice.isExample {
                 Text("Noch ist kein Gurt gewählt, darum kommen Beispieldaten. Für dein eigenes EKG tippe unter „Aufnahme“ oben links auf „Gurt wählen“.")
                     .foregroundStyle(Palette.paperMuted)
@@ -54,12 +80,16 @@ struct ListView: View {
 private struct RecordingStrip: View {
     let item: RecordingSummary
     @EnvironmentObject private var model: AppModel
+    @EnvironmentObject private var karoo: Karoo
     @Environment(\.accessibilityReduceMotion) private var calm
     @State private var preview: PaperContent?
     @State private var falling = false
 
     var body: some View {
         let status = Status(item, active: item.id == model.activeId)
+        let text = !karoo.ids.contains(item.id) ? status.text
+            : "vom Karoo · " + (karoo.justArrived.contains(item.id)
+                ? status.text.replacingOccurrences(of: Status.notExported, with: "gerade angekommen") : status.text)
         PaperStrip {
             Ends {
                 Text(item.id == model.justFinished ? "Gerade eben" : item.date.short).font(.paper(16, bold: true, relativeTo: .callout))
@@ -78,7 +108,7 @@ private struct RecordingStrip: View {
             }
             .frame(height: 58)
             Ends {
-                Text(status.text)
+                Text(text)
             } trailing: {
                 if item.state != .unreadable { Text("\(item.markerCount) Marker").layoutPriority(1) }
             }
@@ -95,7 +125,7 @@ private struct RecordingStrip: View {
             withAnimation(.timingCurve(0.2, 1.2, 0.4, 1, duration: 0.6)) { falling = false }
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel([item.date.full, status.spokenDuration, item.strap ?? "Gurt unbekannt", status.text,
+        .accessibilityLabel([item.date.full, status.spokenDuration, item.strap ?? "Gurt unbekannt", text,
                              "\(item.markerCount) Marker"].joined(separator: ", "))
     }
 }
@@ -104,10 +134,11 @@ private struct RecordingStrip: View {
 struct Status {
     let text: String
     let duration: String
+    static let notExported = "noch nicht exportiert"
     var spokenDuration: String { duration.hasPrefix("-") ? "Dauer unbekannt" : "Dauer \(duration)" }
 
     init(_ s: RecordingSummary, active: Bool = false) {
-        let export = s.exported ? "exportiert" : "noch nicht exportiert"
+        let export = s.exported ? "exportiert" : Status.notExported
         duration = s.state == .unreadable ? "-:--:--" : Format.shared.duration(sec: s.durationSec)
         if active { text = "● läuft gerade" }
         else if s.state == .unreadable { text = "⚠ Datei nicht lesbar" }
