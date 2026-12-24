@@ -12,11 +12,24 @@ import Network
  */
 public actor KarooSync {
     public enum State: Equatable, Sendable {
-        /// Paired or not, nothing to do.
+        /// Paired or not, nothing is going on.
         case idle
         case connecting
-        case receiving(id: String, done: Int64, of: Int64)
+        case receiving(Arriving)
+        /// The paired Karoo has just answered, and everything from there is here.
+        case upToDate
         case failed(TransferError)
+    }
+
+    /// A recording on its way.
+    public struct Arriving: Equatable, Sendable {
+        public let id: String
+        public let start: Date?
+        public fileprivate(set) var done: Int64
+        public let size: Int64
+        /// Which one it is of how many that are missing here.
+        public let number: Int
+        public let count: Int
     }
 
     public enum Taken: Equatable, Sendable {
@@ -31,7 +44,8 @@ public actor KarooSync {
         var taken: [String: String] = [:]
         /// The Karoo knows that these have arrived.
         var confirmed: Set<String> = []
-        var lastSync: Date?
+        /// When something last came from the paired Karoo.
+        var lastArrival: Date?
     }
 
     private let folder: URL
@@ -45,6 +59,8 @@ public actor KarooSync {
     private var memory: Memory
     private var loop: Task<Void, Never>?
     private var taking: Task<Taken, Error>?
+    /// Came completely and could not be read. Not again until the next [start], or it would come every time.
+    private var refused: Set<String> = []
     /// A second try with the same QR code has to come with the same key.
     private var attempt: (code: KarooCode, key: PhoneKey)?
 
@@ -76,13 +92,16 @@ public actor KarooSync {
     }
 
     public var pairing: Pairing? { store.load() }
-    public var lastSync: Date? { memory.lastSync }
+    public var lastArrival: Date? { memory.lastArrival }
+    /// The recordings that came from a Karoo, also those deleted here since.
+    public var fromKaroo: Set<String> { Set(memory.taken.values) }
 
     // MARK: By itself
 
     /** From now on, new recordings come by themselves (if paired). */
     public func start() {
         guard loop == nil, taking == nil, let pairing = store.load() else { return }
+        refused = []
         loop = Task {
             let finder = Finder(pairing.serviceName)
             let (moments, moment) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
@@ -118,7 +137,7 @@ public actor KarooSync {
                 try? store.save(pairing)
             }
             try await fetchNew(link)
-            onState(.idle)
+            onState(.upToDate)
         } catch is CancellationError {
             onState(.idle)
         } catch {
@@ -148,12 +167,22 @@ public actor KarooSync {
         for part in KarooSync.parts(in: folder) where !known.contains(String(part.lastPathComponent.dropFirst().dropLast(5))) {
             try? FileManager.default.removeItem(at: part)
         }
+        func missing(_ r: KarooRecording) -> Bool { memory.taken[r.sha256] == nil && !refused.contains(r.sha256) }
+        let count = there.filter(missing).count
+        var number = 0
         for r in there {
-            if memory.taken[r.sha256] == nil { onArrival(try await fetch(r, link)) }
+            if missing(r) {
+                number += 1
+                do {
+                    let id = try await fetch(r, link, number, count)
+                    memory.lastArrival = Date()
+                    remember()
+                    onArrival(id)
+                } catch is Unreadable { refused.insert(r.sha256) } // must not hold up the others
+            }
             try await confirm(r, link)
         }
-        memory.lastSync = Date()
-        remember()
+        if there.contains(where: { refused.contains($0.sha256) }) { throw TransferError.damaged }
     }
 
     // MARK: By QR code
@@ -195,6 +224,8 @@ public actor KarooSync {
                 // a paired Karoo hears it again from the paired iPhone.
                 try? await link.received(r) // it is here either way
                 return .recording(id)
+            } catch is Unreadable {
+                throw TransferError.damaged
             } catch TransferError.interrupted where tries < 3 {
                 tries += 1
                 try await Task.sleep(for: .milliseconds(500))
@@ -211,7 +242,7 @@ public actor KarooSync {
             try? await link.unpair() // or the Karoo would believe in a pairing this iPhone cannot keep
             throw error
         }
-        memory.lastSync = nil
+        memory.lastArrival = nil
         memory.confirmed = [] // a new pairing on the Karoo knows nothing yet
         remember()
         // paired is paired, also if the first fetching breaks off
@@ -229,14 +260,17 @@ public actor KarooSync {
         }
         try store.save(nil)
         KarooSync.parts(in: folder).forEach { try? FileManager.default.removeItem(at: $0) }
-        memory.lastSync = nil
+        memory.lastArrival = nil
         remember()
         onState(.idle)
     }
 
     // MARK: One file
 
-    private func fetch(_ r: KarooRecording, _ link: KarooLink) async throws -> String {
+    /// The whole file has come, and it is not what the Karoo has announced, or no recording.
+    private struct Unreadable: Error {}
+
+    private func fetch(_ r: KarooRecording, _ link: KarooLink, _ number: Int = 1, _ count: Int = 1) async throws -> String {
         let files = FileManager.default
         // the app was ended between the last two steps below
         if try size(file(r.id)) == r.size, try sha256(file(r.id)) == r.sha256 { return try keep(r, r.id) }
@@ -246,15 +280,16 @@ public actor KarooSync {
         if done > r.size { try files.removeItem(at: part); done = 0 }
         guard freeBytes() > r.size - done + (50 << 20) else { throw TransferError.noSpace }
         if done == 0 { try Data().write(to: part) }
-        onState(.receiving(id: r.id, done: done, of: r.size))
+        var arriving = Arriving(id: r.id, start: r.start, done: done, size: r.size, number: number, count: count)
+        onState(.receiving(arriving))
         if done < r.size {
             let out = try FileHandle(forWritingTo: part)
             defer { try? out.close() }
             try out.seekToEnd()
             try await link.get(r, from: done) { piece in
                 do { try out.write(contentsOf: piece) } catch { throw TransferError.noSpace }
-                done += Int64(piece.count)
-                onState(.receiving(id: r.id, done: done, of: r.size))
+                arriving.done += Int64(piece.count)
+                onState(.receiving(arriving))
             }
             try out.synchronize()
         }
@@ -263,7 +298,7 @@ public actor KarooSync {
             try check(part)
         } catch {
             try? files.removeItem(at: part) // from the start next time
-            throw TransferError.damaged
+            throw Unreadable()
         }
         var id = r.id
         var n = 2

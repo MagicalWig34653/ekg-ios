@@ -35,6 +35,7 @@ targets:
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         NSBluetoothAlwaysUsageDescription: EKG verbindet sich mit deinem Brustgurt (Polar H10), um das EKG aufzuzeichnen.
+        NSCameraUsageDescription: Damit liest EKG den QR-Code am Karoo.
         NSLocalNetworkUsageDescription: EKG holt fertige Aufzeichnungen von deinem Karoo, wenn beide im selben WLAN sind.
         NSBonjourServices: [_krsync._tcp]
         UIBackgroundModes: [bluetooth-central]

@@ -7,6 +7,7 @@ struct KarooRecording: Equatable {
     let id: String
     let size: Int64
     let sha256: String
+    let start: Date?
     /// What it was recorded with.
     let source: String?
 
@@ -20,6 +21,7 @@ struct KarooRecording: Equatable {
         self.id = id
         self.size = size
         self.sha256 = sha256
+        start = (o["start"] as? NSNumber).map { Date(timeIntervalSince1970: $0.doubleValue / 1000) }
         let words = (o["source"] as? String)?.filter { $0.isLetter || $0.isNumber || " -_.()".contains($0) }.prefix(40).trimmingCharacters(in: .whitespaces)
         source = words?.isEmpty == false ? words : nil
     }

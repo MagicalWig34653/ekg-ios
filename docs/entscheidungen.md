@@ -49,7 +49,7 @@ Helles Gerätegehäuse mit erhabenen Tasten, schwarze Punktanzeige, laufendes Sc
 | 24.12.2026 | Jedes Ereignis einmal: Gurt weg erst nach 1 s, schlechter Kontakt erst wieder nach gutem, Speicherwarnung je Art einmal. Beispieldaten melden keinen Gurt, außer nach ihrem Aussetzer; das Freigeben des Gurts im Hintergrund ist kein Verlust | keine Dauer-Warnung, und ohne Gurt wird keiner behauptet |
 | 24.12.2026 | Streifen (Liste, Gurtwahl) und die Tab-Leiste bleiben ohne Haptik | nur die erhabenen Tasten haben einen Tastenhub |
 
-## Übertragen vom Karoo (ohne Ansichten, die stehen zur Freigabe)
+## Übertragen vom Karoo
 
 | Datum | Entscheidung | Grund |
 |---|---|---|
@@ -62,4 +62,11 @@ Helles Gerätegehäuse mit erhabenen Tasten, schwarze Punktanzeige, laufendes Sc
 | 24.12.2026 | Dem Karoo bestätigt das iPhone nur, was wirklich da ist, und nach neuem Koppeln alles noch einmal | nach „auf dem iPhone“ wird am Karoo vielleicht gelöscht |
 | 24.12.2026 | Von außen kommt nur herein, was ein Karoo schreibt: vollständig, höchstens 32 MB und zwei Tage lang | alles andere kann keine Fahrt sein |
 | 24.12.2026 | Beispieldaten vom Karoo bleiben auch auf dem iPhone als solche gestempelt | sie dürfen nie wie ein echtes EKG aussehen |
-| 24.12.2026 | Bis es die Ansichten gibt, kommt der Text des QR-Codes nur im Debug-Build über das Startargument `-karooCode` | die Ansichten baut erst jemand, wenn sie freigegeben sind |
+| 24.12.2026 | Alles zum Karoo liegt hinter einer Taste „Karoo“ über den Aufzeichnungen, der Punkt darin zeigt die Kopplung | wie die Gurt-Taste auf der Aufnahme; ein dritter Bereich in der Leiste wäre für einmal Koppeln zu viel |
+| 24.12.2026 | Kommt etwas von selbst, zeigt es nur die Anzeige der Liste; keine Mitteilung, kein Dialog, keine Haptik | es ist der Normalfall und soll nicht stören; Haptik gibt es nur nach einem QR-Code, weil die Person dann wartet |
+| 24.12.2026 | Nach einer einzelnen Aufzeichnung schließt sich das Blatt von selbst, nach dem Koppeln nicht | die eine liegt oben in der Liste; nach dem Koppeln soll man sehen, was ab jetzt gilt |
+| 24.12.2026 | „Schließen“ während des ersten Holens nach dem Koppeln bricht nichts ab, „Abbrechen“ bei einer einzelnen schon; das Angekommene bleibt in beiden Fällen | gekoppelt läuft es ohnehin von selbst weiter |
+| 24.12.2026 | Jeder Grund, warum nichts kommt, hat eigene Worte und genau eine Taste, die weiterhilft | „Fehler“ hilft niemandem |
+| 24.12.2026 | Kommt die App aus den Einstellungen oder der Netzwerk-Frage von iOS zurück, versucht sie denselben QR-Code noch einmal | iOS sagt nicht, wann die Frage beantwortet ist; sonst bliebe „Netzwerk gesperrt“ stehen, obwohl es erlaubt wurde |
+| 24.12.2026 | Die Kamera zeigt, wo das Objektiv in der Nähe unscharf ist, zweifach vergrößert | der QR-Code am Karoo ist nur 3 cm breit; so hält man das iPhone von selbst weiter weg |
+| 24.12.2026 | Im Simulator steht der Text des QR-Codes in einer Datei (`-cameraFile`, nur im Debug-Build) | er hat keine Kamera; alles hinter der Kamera läuft im Test wie auf dem Gerät |

@@ -1,7 +1,7 @@
 import Foundation
 
 /** Why nothing (more) came from the Karoo. Every case has its own words in the app. */
-public enum TransferError: Error, Equatable {
+public enum TransferError: String, Error {
     /// The QR code belongs to something else.
     case notFromKaroo
     /// The QR code is from a newer Karoo app.

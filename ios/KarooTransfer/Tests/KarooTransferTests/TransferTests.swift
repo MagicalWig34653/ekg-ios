@@ -110,7 +110,7 @@ final class TransferTests: XCTestCase {
         try await eventually("the new recording comes by itself") { try karoo.state().onPhone == [first, second] }
         XCTAssertEqual(try here(), [first, second])
         XCTAssertTrue(try same(second))
-        let last = await p.lastSync
+        let last = await p.lastArrival
         XCTAssertNotNil(last)
 
         // the app is started again
@@ -120,6 +120,32 @@ final class TransferTests: XCTestCase {
         XCTAssertEqual(try here(), [first, second], "nothing runs while the app is closed")
         await (try phone(store: store)).start()
         try await eventually("it goes on after a new start") { try karoo.state().onPhone == [first, second, third] }
+    }
+
+    func testThePageHearsWhatIsOnItsWay() async throws {
+        let first = try karoo("add"), second = try karoo("add 60")
+        let store = Store(), seen = Seen()
+        let p = try await paired(store, seen: seen)
+        let arriving = seen.states.compactMap { state in if case let .receiving(a) = state { a } else { nil } }
+        XCTAssertEqual(arriving.filter { $0.id == first }.map { [$0.number, $0.count] }.last, [1, 2])
+        let last = try XCTUnwrap(arriving.last)
+        XCTAssertEqual([last.number, last.count], [2, 2])
+        XCTAssertEqual(last.id, second)
+        XCTAssertEqual(last.done, last.size)
+        let utc = DateFormatter()
+        utc.locale = Locale(identifier: "en_US_POSIX")
+        utc.timeZone = TimeZone(identifier: "UTC")
+        utc.dateFormat = "yyyyMMdd-HHmmss"
+        XCTAssertEqual(try utc.string(from: XCTUnwrap(last.start)), second)
+
+        XCTAssertFalse(seen.states.contains(.upToDate))
+        let before = await p.lastArrival
+        await p.start()
+        try await eventually("everything is here") { seen.states.contains(.upToDate) }
+        let from = await p.fromKaroo, after = await p.lastArrival
+        XCTAssertEqual(from, [first, second])
+        XCTAssertNotNil(before)
+        XCTAssertEqual(after, before, "looking alone brings nothing")
     }
 
     func testTheQrCodeWorksForOnePhoneOnly() async throws {
@@ -326,6 +352,23 @@ final class TransferTests: XCTestCase {
         await fails(.damaged) { try await p.take(KarooCode(self.karoo("one \(id)"))) }
         XCTAssertEqual(try here(), [])
         XCTAssertEqual(try karoo.state().onPhone, [])
+    }
+
+    func testOneThatCannotBeReadDoesNotHoldUpTheOthers() async throws {
+        let bad = try karoo("add")
+        try karoo("spoil \(bad)")
+        let good = try karoo("add")
+        let store = Store(), seen = Seen()
+        let p = try await paired(store, seen: seen)
+        XCTAssertEqual(try here(), [good])
+        XCTAssertEqual(try karoo.state().onPhone, [good])
+        await p.start()
+        try await eventually("said") { seen.states.contains(.failed(.damaged)) }
+        let pieces = try karoo.state().pieces
+        try await Task.sleep(for: .seconds(1))
+        XCTAssertEqual(try karoo.state().pieces, pieces, "not again every time")
+        let last = try karoo("add")
+        try await eventually("a new one comes") { try karoo.state().onPhone == [good, last] }
     }
 
     func testDeletedBeforeTheKarooHeardOfIt() async throws {
