@@ -10,7 +10,8 @@ ROOT="$PWD"
 (cd ios && xcodegen generate -q)
 # the Karoo for KarooTests: the real server with sample data, on 127.0.0.1 only
 WORK=$(mktemp -d)
-"$JAVA_HOME/bin/java" -cp "$(karoo/gradlew -p . -q :transfer:demoClasspath | tail -1)" ekg.transfer.DemoKarooKt "$WORK/karoo" > "$WORK/control" &
+karoo/gradlew -p . -q :transfer:demoClasspath > "$WORK/classpath" # the first build takes minutes on a fresh machine
+"$JAVA_HOME/bin/java" -cp "$(tail -1 "$WORK/classpath")" ekg.transfer.DemoKarooKt "$WORK/karoo" > "$WORK/control" &
 KAROO=$!
 trap 'kill $KAROO; rm -r "$WORK"' EXIT
 for _ in $(seq 100); do [ -s "$WORK/control" ] && break; sleep 0.1; done
