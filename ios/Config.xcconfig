@@ -1,0 +1,2 @@
+// Signing.xcconfig is not checked in; only builds for a device need it: DEVELOPMENT_TEAM = <team ID>
+#include? "Signing.xcconfig"

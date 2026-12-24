@@ -3,10 +3,11 @@ import XCTest
 /**
  * iPhone app E2E with replayed H10 packets (the simulator has no Bluetooth). Real app, real core, real files;
  * states the simulator cannot produce come in through launch arguments (debug build only).
- * Every screenshot is taken in light and dark mode into SHOTS_DIR.
+ * A run is either light or dark (LOOK); the screenshots go to SHOTS_DIR/<look>.
  */
 final class E2ETests: XCTestCase {
     private var app = XCUIApplication()
+    private let look = ProcessInfo.processInfo.environment["LOOK"] ?? "light"
 
     override func setUp() {
         continueAfterFailure = false
@@ -17,34 +18,51 @@ final class E2ETests: XCTestCase {
     func testFirstStartRecordListExportDelete() {
         launch("-reset")
         see("Kein Medizinprodukt")
-        shot("01-hinweis")
+        shot("01-notice")
         app.buttons["Verstanden"].tap()
 
-        label("strapState", contains: "Beispieldaten bereit")
-        see("● Kontakt gut", timeout: 30)
-        shot("02-aufnahme-bereit")
+        label("displayLeft", contains: "bereit")
+        label("displayRight", contains: "Kontakt gut", timeout: 30)
+        XCTAssertTrue(app.buttons["strapKey"].label.contains("Beispieldaten"), "sample data must be named")
+        see("Kein EKG von dir", contains: true)
+        see("Kein Medizinprodukt", contains: true)
+        XCTAssertFalse(app.buttons["Marker setzen"].isEnabled, "no marker without a recording")
+        Thread.sleep(forTimeInterval: 5) // paper full of signal
+        shot("02-ready")
 
         app.buttons["Aufzeichnung starten"].tap()
-        label("headline", contains: "Kontakt gut", timeout: 30)
+        label("displayLeft", contains: "Aufzeichnung läuft")
+        label("displayRight", contains: "Kontakt gut", timeout: 30)
         app.buttons["Marker setzen"].tap()
-        see("1 Marker", contains: true)
-        shot("03-aufnahme-laeuft")
+        label("displaySummary", contains: "1 Marker")
+        Thread.sleep(forTimeInterval: 2) // until the marker has come out of the recorder
+        shot("03-recording")
 
-        app.buttons["STOPP"].tap()
-        XCTAssertTrue(app.buttons["STOPP bestätigen"].waitForExistence(timeout: 3), "one tap must not stop")
-        // the confirmation expires after 5 s: ask again for each screenshot if needed
-        shot("04-stopp-bestaetigen") { if self.app.buttons["STOPP"].exists { self.app.buttons["STOPP"].tap() } }
-        XCTAssertTrue(app.buttons["STOPP"].waitForExistence(timeout: 8), "without a second tap the recording keeps running")
-        XCTAssertTrue(app.buttons["STOPP"].isHittable && app.buttons["Marker setzen"].isHittable, "buttons must not be covered")
-        app.buttons["STOPP"].tap()
-        app.buttons["STOPP bestätigen"].tap()
-        XCTAssertTrue(app.buttons["Weiter aufzeichnen"].waitForExistence(timeout: 5))
-        shot("05-gestoppt")
+        app.buttons["Stopp"].tap()
+        XCTAssertTrue(app.buttons["Stopp bestätigen"].waitForExistence(timeout: 3), "one tap must not stop")
+        shot("04-confirm-stop") // expires after 5 s
+        XCTAssertTrue(app.buttons["Stopp"].waitForExistence(timeout: 8), "without a second tap the recording keeps running")
+        XCTAssertFalse(app.buttons["Stopp bestätigen"].exists)
+        label("displayLeft", contains: "Aufzeichnung läuft")
+        gone("Ohne zweites Tippen")
+        shot("32-confirm-expired")
+        XCTAssertTrue(app.buttons["Stopp"].isHittable && app.buttons["Marker setzen"].isHittable, "buttons must not be covered")
+        // taking it back at once; the next tap has to ask again instead of stopping
+        app.buttons["Stopp"].tap()
         app.buttons["Weiter aufzeichnen"].tap()
-        XCTAssertTrue(app.buttons["STOPP"].waitForExistence(timeout: 5), "recording keeps running")
-        stop()
+        XCTAssertTrue(app.buttons["Marker setzen"].waitForExistence(timeout: 3))
+        app.buttons["Stopp"].tap()
+        XCTAssertTrue(app.buttons["Stopp bestätigen"].waitForExistence(timeout: 3), "must ask again after taking it back")
+        app.buttons["Stopp bestätigen"].tap()
+        if app.buttons["Stopp bestätigen"].waitForExistence(timeout: 1) { app.buttons["Stopp bestätigen"].tap() } // had just expired
+        XCTAssertTrue(app.buttons["Fertig"].waitForExistence(timeout: 5))
+        label("displayLeft", contains: "gestoppt")
+        shot("05-stopped")
+        app.buttons["Weiter aufzeichnen"].tap()
+        XCTAssertTrue(app.buttons["Stopp"].waitForExistence(timeout: 5), "recording keeps running")
+        stop() // the strip goes to the tray, the list opens by itself
 
-        tab("Aufzeichnungen")
+        see("Gerade eben")
         let row = app.buttons["recording"]
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         XCTAssertEqual(app.buttons.matching(identifier: "recording").count, 1, "continue recording: same file")
@@ -52,46 +70,58 @@ final class E2ETests: XCTestCase {
         for part in ["Lücken", "noch nicht exportiert", "1 Marker", "Beispieldaten"] {
             XCTAssertTrue(row.label.contains(part), "\(part) missing in: \(row.label)")
         }
-        shot("06-liste")
+        shot("06-list")
 
         row.tap()
         values("recordedTrace", atLeast: 390)
+        label("displayRight", contains: "Beispieldaten")
         shot("07-detail")
         // swiping sideways pages, swiping up scrolls the page, even when the finger starts on the trace
         let trace = app.descendants(matching: .any)["recordedTrace"].firstMatch
         trace.swipeLeft()
-        label("windowLabel", contains: "EKG 0:06")
+        label("windowLabel", contains: "0:06 –")
         trace.swipeRight()
-        label("windowLabel", contains: "EKG 0:00")
-        let top = trace.frame.minY
-        trace.swipeUp()
-        XCTAssertLessThan(trace.frame.minY, top - 50, "the page does not scroll")
-        app.swipeDown()
+        label("windowLabel", contains: "0:00 –")
+        app.buttons["next"].tap()
+        label("windowLabel", contains: "0:06 –")
+        app.buttons["previous"].tap()
+        label("windowLabel", contains: "0:00 –")
         app.buttons["marker1"].tap()
-        app.buttons["Exportieren (EDF+ und CSV)"].tap()
+        XCTAssertFalse(app.staticTexts["windowLabel"].label.hasPrefix("0:00"), "the marker is not in the first 6 s")
+        app.buttons["Exportieren"].tap()
         see("✓ Exportiert", timeout: 30)
+        gone("Export läuft")
         for end in [".edf", ".csv", ".ereignisse.csv", ".sha256"] { // the app only wraps before the extension
             let name = "_Beispiel\u{200B}" + end
             XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label ENDSWITH %@", name)).firstMatch.exists, "\(end) missing")
         }
         XCTAssertTrue(app.buttons["Teilen"].exists)
-        app.swipeUp()
-        shot("08-exportiert")
+        let top = trace.frame.minY
+        trace.swipeUp()
+        XCTAssertLessThan(trace.frame.minY, top - 50, "the page does not scroll")
+        shot("08-exported")
 
-        // the finished export must still be shareable after leaving the recording and opening it again
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+        // the finished export must still be shareable after leaving the recording and opening it again;
+        // back works with a swipe from the edge as well as with the key
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
+        XCTAssertTrue(row.waitForExistence(timeout: 5), "swiping back from the edge does not work")
+        row.tap()
+        XCTAssertTrue(app.buttons["back"].waitForExistence(timeout: 5))
+        app.buttons["back"].tap()
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        XCTAssertTrue(row.label.contains("exportiert") && !row.label.contains("noch nicht"), row.label)
         row.tap()
         XCTAssertTrue(app.buttons["Teilen"].waitForExistence(timeout: 5), "share is gone after reopening")
         see("✓ Exportiert")
-        app.swipeUp()
-        shot("24-wieder-geoeffnet")
+        shot("24-reopened")
 
-        app.buttons["Löschen"].tap()
+        delete()
         see("Schon exportiert", contains: true)
-        shot("09-loeschen")
+        shot("09-delete")
         XCTAssertTrue(app.buttons["Abbrechen"].waitForExistence(timeout: 3), "the way back must be visible")
         app.buttons["Abbrechen"].tap()
-        app.buttons["Löschen"].tap()
+        delete()
         app.buttons["Endgültig löschen"].tap()
         see("Noch keine Aufzeichnung.")
     }
@@ -102,37 +132,39 @@ final class E2ETests: XCTestCase {
         launch("-reset", "-outage", "9-21")
         app.buttons["Verstanden"].tap()
         app.buttons["Aufzeichnung starten"].tap()
-        label("headline", contains: "Kein Signal vom Gurt", timeout: 40)
-        shot("10-gurt-weg")
-        label("headline", contains: "Kontakt gut", timeout: 60)
+        see("Kein Signal vom Gurt", contains: true, timeout: 40)
+        label("displayRight", contains: "kein Signal")
+        label("displayLeft", contains: "Aufzeichnung läuft") // goes on
+        shot("10-strap-lost")
+        label("displayRight", contains: "Kontakt gut", timeout: 60)
+        label("displaySummary", contains: "Lücken 1")
+        gone("Kein Signal vom Gurt")
+        shot("25-strap-back")
         stop()
-        tab("Aufzeichnungen")
         let row = app.buttons["recording"]
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         XCTAssertTrue(row.label.contains("Lücken"), row.label)
         row.tap()
-        app.buttons["Weiter ›"].tap() // 6 to 12 s: signal first, then the gap
-        label("windowLabel", contains: "EKG 0:06")
-        shot("11-detail-luecke")
+        app.buttons["next"].tap() // 6 to 12 s: signal first, then the gap
+        label("windowLabel", contains: "0:06 –")
+        shot("11-detail-gap")
     }
 
     /** Leaving the app: idle lets go of the strap and comes back by itself, a recording is still running afterwards. */
     func testBackgroundAndReturn() {
         launch("-reset")
         app.buttons["Verstanden"].tap()
-        see("● Kontakt gut", timeout: 30)
+        label("displayRight", contains: "Kontakt gut", timeout: 30)
         background(seconds: 4)
-        label("strapState", contains: "Beispieldaten bereit")
-        see("● Kontakt gut", timeout: 30)
+        label("displayLeft", contains: "bereit")
+        label("displayRight", contains: "Kontakt gut", timeout: 30)
 
         app.buttons["Aufzeichnung starten"].tap()
-        label("headline", contains: "Kontakt gut", timeout: 30)
+        label("displayRight", contains: "Kontakt gut", timeout: 30)
         background(seconds: 4)
-        XCTAssertTrue(app.buttons["STOPP"].waitForExistence(timeout: 5), "the recording must still be running")
-        label("headline", contains: "Kontakt gut", timeout: 30)
+        XCTAssertTrue(app.buttons["Stopp"].waitForExistence(timeout: 5), "the recording must still be running")
+        label("displayRight", contains: "Kontakt gut", timeout: 30)
         stop()
-        tab("Aufzeichnungen")
-        XCTAssertTrue(app.buttons["recording"].waitForExistence(timeout: 5))
         XCTAssertEqual(app.buttons.matching(identifier: "recording").count, 1)
     }
 
@@ -140,7 +172,7 @@ final class E2ETests: XCTestCase {
         launch("-reset")
         app.buttons["Verstanden"].tap()
         app.buttons["Aufzeichnung starten"].tap()
-        label("headline", contains: "Kontakt gut", timeout: 30)
+        label("displayRight", contains: "Kontakt gut", timeout: 30)
         Thread.sleep(forTimeInterval: 6)
         app.terminate()
 
@@ -149,7 +181,7 @@ final class E2ETests: XCTestCase {
         let row = app.buttons["recording"]
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         XCTAssertTrue(row.label.contains("wiederhergestellt, Ende fehlt"), row.label)
-        shot("12-liste-wiederhergestellt")
+        shot("12-list-recovered")
         row.tap()
         values("recordedTrace", atLeast: 390)
     }
@@ -158,27 +190,31 @@ final class E2ETests: XCTestCase {
         launch("-reset", "-exportFails", "-exportSeconds", "8")
         app.buttons["Verstanden"].tap()
         app.buttons["Aufzeichnung starten"].tap()
-        label("headline", contains: "Kontakt gut", timeout: 30)
+        label("displayRight", contains: "Kontakt gut", timeout: 30)
         tab("Aufzeichnungen")
         let row = app.buttons["recording"]
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         XCTAssertTrue(row.label.contains("läuft gerade"), row.label)
         row.tap()
         see("Export und Löschen gehen, sobald die Aufzeichnung beendet ist.")
-        XCTAssertFalse(app.buttons["Löschen"].exists)
-        shot("13-detail-laeuft")
+        XCTAssertFalse(app.buttons["more"].exists, "a running recording cannot be deleted")
+        shot("13-detail-running")
         app.buttons["Zur Aufnahme"].tap()
         stop()
 
-        tab("Aufzeichnungen") // still on the detail page
-        see("✓ komplett · noch nicht exportiert")
-        app.buttons["Exportieren (EDF+ und CSV)"].tap()
+        row.tap()
+        label("status", contains: "noch nicht exportiert")
+        app.buttons["Exportieren"].tap()
         see("Export läuft", contains: true)
+        shot("14-export-running")
+        app.buttons["more"].tap()
+        XCTAssertTrue(app.buttons["Löschen"].waitForExistence(timeout: 3))
         XCTAssertFalse(app.buttons["Löschen"].isEnabled, "delete must be disabled while exporting")
-        shot("14-export-laeuft")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() // close the menu
         see("⚠ Export gescheitert", timeout: 20)
         XCTAssertTrue(app.buttons["Noch einmal versuchen"].exists)
-        shot("15-export-gescheitert")
+        gone("Export läuft")
+        shot("15-export-failed")
     }
 
     // MARK: Strap choice
@@ -188,44 +224,112 @@ final class E2ETests: XCTestCase {
         app.buttons["Verstanden"].tap()
         tab("Aufzeichnungen")
         see("Noch keine Aufzeichnung.")
-        shot("16-liste-leer")
+        shot("16-list-empty")
         app.buttons["Zur Aufnahme"].tap()
-        app.buttons["Gurt wählen"].tap()
+        app.buttons["strapKey"].tap()
         see("Bluetooth ist aus.")
-        shot("17-bluetooth-aus")
+        shot("17-bluetooth-off")
 
-        for (state, text, name) in [("denied", "Die App darf Bluetooth nicht nutzen.", "18-bluetooth-verboten"),
-                                    ("searching", "Suche läuft …", "19-suche"),
-                                    ("none", "Kein Gurt gefunden.", "20-kein-gurt"),
-                                    ("found", "Polar H10 9A3F2B21", "21-gurt-gefunden")] {
+        for (state, text, name) in [("denied", "Die App darf Bluetooth nicht nutzen.", "18-bluetooth-denied"),
+                                    ("searching", "Suche läuft …", "19-searching"),
+                                    ("none", "Kein Gurt gefunden.", "20-no-strap"),
+                                    ("found", "Polar H10 9A3F2B21", "21-strap-found")] {
             app.terminate()
             launch("-bt", state)
-            app.buttons["Gurt wählen"].tap()
-            see(text)
+            app.buttons["strapKey"].tap()
+            if state != "denied" { see("Suche läuft …") }
+            see(text, contains: true)
+            if state != "searching" { gone("Suche läuft") }
             shot(name)
         }
-        app.buttons["Verbinden"].tap()
-        label("strapState", contains: "Polar H10 wird gesucht")
-        see("✕ Kein Signal", timeout: 30)
-        shot("22-h10-nicht-da")
+        app.buttons["choice.h10"].tap()
+        label("displayLeft", contains: "Gurt wird gesucht")
+        label("displayRight", contains: "kein Signal", timeout: 30)
+        see("beginnt das EKG erst mit dem Gurt", contains: true)
+        shot("22-h10-missing")
 
         app.terminate()
         launch() // without -bt: the real scan; the simulator has no Bluetooth
-        label("strapState", contains: "Polar H10") // the choice persists
-        app.buttons["Gurt wählen"].tap()
+        XCTAssertTrue(app.buttons["strapKey"].label.contains("Polar H10"), "the choice persists")
+        app.buttons["strapKey"].tap()
         see("Dieses Gerät hat kein Bluetooth.")
-        app.swipeUp()
-        app.buttons["Forschungs-EKG wählen"].tap()
-        label("strapState", contains: "MIT-BIH bereit")
-        see("● Kontakt gut", timeout: 30)
-        shot("23-forschungs-ekg")
+        app.buttons["choice.mitbih"].tap()
+        XCTAssertTrue(app.buttons["strapKey"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["strapKey"].label.contains("MIT-BIH"))
+        label("displayRight", contains: "Kontakt gut", timeout: 30)
+        Thread.sleep(forTimeInterval: 5)
+        shot("23-research-ecg")
+    }
+
+    // MARK: Less common states
+
+    func testBadContactLowStorageAndUnreadableFile() {
+        launch("-reset", "-noise", "400", "-freeMB", "150", "-brokenFile")
+        app.buttons["Verstanden"].tap()
+        label("displayRight", contains: "Kontakt schlecht", timeout: 30)
+        app.buttons["Aufzeichnung starten"].tap()
+        see("Nur noch 150 MB frei", contains: true)
+        see("Gurt anfeuchten", contains: true)
+        label("displayRight", contains: "Kontakt schlecht", timeout: 30)
+        shot("26-poor-contact-low-storage")
+        app.buttons["Verstanden"].tap()
+        XCTAssertTrue(app.buttons["Verstanden"].waitForNonExistence(timeout: 3), "the storage hint must go away")
+        gone("Nur noch 150 MB frei")
+        shot("33-storage-hint-gone")
+
+        app.buttons["strapKey"].tap() // while recording: values instead of the choice
+        see("Aufzeichnung läuft")
+        XCTAssertFalse(app.buttons["choice.example"].exists, "no other strap while recording")
+        shot("27-strap-while-recording")
+        app.buttons["Schließen"].tap()
+        stop()
+
+        let broken = app.buttons.matching(NSPredicate(format: "identifier == 'recording' AND label CONTAINS 'nicht lesbar'")).firstMatch
+        XCTAssertTrue(broken.waitForExistence(timeout: 5))
+        broken.tap()
+        see("lässt sich nicht anzeigen", contains: true)
+        XCTAssertFalse(app.buttons["Exportieren"].exists)
+        shot("28-unreadable-file")
+        delete()
+        see("wird vom iPhone gelöscht", contains: true)
+        app.buttons["Endgültig löschen"].tap()
+        XCTAssertTrue(broken.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(app.buttons.matching(identifier: "recording").count, 1)
+
+        tab("Aufnahme") // with a good signal the warning must be gone, also while recording
+        label("displayRight", contains: "Kontakt schlecht", timeout: 30)
+        app.buttons["strapKey"].tap()
+        app.buttons["choice.mitbih"].tap()
+        label("displayRight", contains: "Kontakt gut", timeout: 30)
+        app.buttons["Aufzeichnung starten"].tap()
+        label("displayRight", contains: "Kontakt gut", timeout: 30)
+        gone("Gurt anfeuchten")
+        shot("34-contact-good-again")
+    }
+
+    func testLargestTypeSizeKeepsEverythingReachable() {
+        launch("-reset", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL")
+        app.buttons["Verstanden"].tap()
+        label("displayRight", contains: "Kontakt gut", timeout: 30)
+        app.buttons["Aufzeichnung starten"].tap()
+        app.buttons["Marker setzen"].tap()
+        label("displaySummary", contains: "1 Marker")
+        Thread.sleep(forTimeInterval: 5)
+        XCTAssertTrue(app.buttons["Stopp"].isHittable && app.buttons["Marker setzen"].isHittable && app.buttons["tab.list"].isHittable)
+        shot("29-large-type-recording")
+        stop()
+        shot("30-large-type-list")
+        app.buttons["recording"].tap()
+        XCTAssertTrue(app.buttons["Exportieren"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Exportieren"].isHittable && app.buttons["back"].isHittable && app.buttons["more"].isHittable)
+        shot("31-large-type-detail")
     }
 
     // MARK: Helpers
 
     private func launch(_ args: String...) {
         app = XCUIApplication()
-        app.launchArguments = args
+        app.launchArguments = args + ["-look", look]
         app.launch()
     }
 
@@ -237,15 +341,20 @@ final class E2ETests: XCTestCase {
     }
 
     private func tab(_ name: String) {
-        app.tabBars.buttons[name].tap()
+        app.buttons[name == "Aufnahme" ? "tab.record" : "tab.list"].tap()
     }
 
-    /** Tap STOPP twice, then "Fertig". */
+    /** Tap Stopp twice, then "Fertig": the list opens with the new strip. */
     private func stop() {
-        app.buttons["STOPP"].tap()
-        app.buttons["STOPP bestätigen"].tap()
+        app.buttons["Stopp"].tap()
+        app.buttons["Stopp bestätigen"].tap()
         app.buttons["Fertig"].tap()
-        XCTAssertTrue(app.buttons["Aufzeichnung starten"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["recording"].firstMatch.waitForExistence(timeout: 5))
+    }
+
+    private func delete() {
+        app.buttons["more"].tap()
+        app.buttons["Löschen"].tap()
     }
 
     private func see(_ text: String, contains: Bool = false, timeout: TimeInterval = 10,
@@ -254,6 +363,11 @@ final class E2ETests: XCTestCase {
             ? app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
             : app.staticTexts[text].firstMatch
         XCTAssertTrue(el.waitForExistence(timeout: timeout), "\"\(text)\" missing", file: file, line: line)
+    }
+
+    private func gone(_ text: String, file: StaticString = #filePath, line: UInt = #line) {
+        let el = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+        XCTAssertTrue(el.waitForNonExistence(timeout: 5), "\"\(text)\" must go away", file: file, line: line)
     }
 
     private func label(_ id: String, contains: String, timeout: TimeInterval = 10,
@@ -272,35 +386,27 @@ final class E2ETests: XCTestCase {
         XCTAssertGreaterThanOrEqual(n, atLeast, "too few values in \(id)", file: file, line: line)
     }
 
-    private func shot(_ name: String, prepare: () -> Void = {}) {
+    /** Screenshot in the look of this run; also proves that the app really is light or dark. */
+    private func shot(_ name: String) {
         guard let dir = ProcessInfo.processInfo.environment["SHOTS_DIR"] else { return }
-        for look in ["hell", "dunkel"] {
-            appearance(look)
-            prepare()
-            let url = URL(fileURLWithPath: dir).appendingPathComponent(look)
-            try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-            let image = XCUIScreen.main.screenshot().image
-            XCTAssertEqual(isDark(image), look == "dunkel", "\(name): image is not \(look)")
-            XCTAssertNoThrow(try image.pngData()?.write(to: url.appendingPathComponent("\(name).png")))
-        }
-        appearance("hell")
+        let url = URL(fileURLWithPath: dir).appendingPathComponent(look)
+        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        let image = XCUIScreen.main.screenshot().image
+        XCTAssertEqual(isDark(image), look == "dark", "\(name): image is not \(look)")
+        XCTAssertNoThrow(try image.pngData()?.write(to: url.appendingPathComponent("\(name).png")))
     }
 
-    /** Page background at the left edge, half height: light is #F1F3F5, dark #000000 (grey behind dialogs). */
+    /** Left edge, median of several heights: a single dot can hit the curve, which is light on dark paper. */
     private func isDark(_ image: UIImage) -> Bool {
-        guard let cg = image.cgImage,
-              let dot = cg.cropping(to: CGRect(x: 8, y: cg.height / 2, width: 1, height: 1)) else { return false }
-        var p = [UInt8](repeating: 0, count: 4)
-        let ctx = CGContext(data: &p, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
-                            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
-        ctx?.draw(dot, in: CGRect(x: 0, y: 0, width: 1, height: 1))
-        return Int(p[0]) + Int(p[1]) + Int(p[2]) < 3 * 110
-    }
-
-    /** Signal to the app (debug build only, see `DebugAppearance`). */
-    private func appearance(_ look: String) {
-        CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
-                                             CFNotificationName("de.linolaske.ekg.\(look)" as CFString), nil, nil, true)
-        Thread.sleep(forTimeInterval: 0.8)
+        guard let cg = image.cgImage else { return false }
+        let sums = stride(from: 0.40, through: 0.96, by: 0.07).compactMap { height -> Int? in
+            guard let dot = cg.cropping(to: CGRect(x: 8, y: Int(Double(cg.height) * height), width: 1, height: 1)) else { return nil }
+            var p = [UInt8](repeating: 0, count: 4)
+            CGContext(data: &p, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(),
+                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?
+                .draw(dot, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+            return Int(p[0]) + Int(p[1]) + Int(p[2])
+        }.sorted()
+        return !sums.isEmpty && sums[sums.count / 2] < 3 * 110
     }
 }

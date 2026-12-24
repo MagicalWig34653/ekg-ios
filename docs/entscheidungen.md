@@ -1,13 +1,36 @@
-# Entscheidungen EKG iOS (vertraulich, nur Lino)
+# Entscheidungen iPhone-App
 
 Entscheidungen zu Dateiformat, Ablauf und Kern stehen in `karoo/docs/entscheidungen.md`. Hier nur, was allein die iPhone-App betrifft.
 
 | Datum | Entscheidung | Grund |
 |---|---|---|
-| 23.12.2026 | Nur internes TestFlight (`testFlightInternalTestingOnly` in `ios/ExportOptions.plist`), Version 0.1, Build-Nummer als Argument von `tools/testflight.sh` | Karte C0BE3723: extern nur auf Linos Wort |
-| 23.12.2026 | Bundle-ID `de.linolaske.ekg` ist über Xcode registriert (Store-Profil im Team J2DU2P47XW) | Bundle-IDs nur per Xcode; der App-Eintrag geht nur von Hand. Er heißt „LAB EKG“ (6851349400), die interne Gruppe „intern“ bekommt jeden Build |
+| 23.12.2026 | Nur internes TestFlight (`testFlightInternalTestingOnly` in `ios/ExportOptions.plist`), Version 0.1, Build-Nummer als Argument von `tools/testflight.sh` | Testphase; eine öffentliche Fassung ist nicht geplant |
+| 23.12.2026 | Das Team für die Signatur steht nur in `ios/Signing.xcconfig`, nicht im Repo | wer die App selbst baut, trägt sein eigenes ein |
 | 23.12.2026 | Datenschutz-Manifest: kein Tracking, keine erhobenen Daten; Gründe CA92.1 (eigene Einstellungen), E174.1 und 85F4.1 (freier Speicher prüfen und anzeigen), C617.1 (Zeitstempel eigener Dateien) | abgeglichen mit den Symbolen im Release-Programm; die App hat keinen Netzverkehr |
 | 23.12.2026 | Exportkonformität: `ITSAppUsesNonExemptEncryption = false` | nur SHA-256 als Prüfsumme, keine Verschlüsselung |
-| 23.12.2026 | H10-Protokoll (Antwort auf den Start, Stopp-Befehl, Fristen) im Kern, in Swift nur CoreBluetooth | Entscheidung vom 18.12.: keine zweite Fassung in Swift; Android bekommt es mit |
+| 23.12.2026 | H10-Protokoll (Antwort auf den Start, Stopp-Befehl, Fristen) im Kern, in Swift nur CoreBluetooth | keine zweite Fassung in Swift; Android bekommt es mit |
 | 23.12.2026 | Neu verbinden: iOS hält den Verbindungsversuch ohne Zeitlimit offen, die App bricht ihn nie ab | mit ausgeschaltetem Bildschirm schläft die App, nur ein offener Versuch weckt sie wieder |
 | 23.12.2026 | Ohne laufende Aufzeichnung gibt die App den Gurt im Hintergrund frei (EKG stoppen, trennen) und verbindet beim Öffnen neu | sonst bleibt der H10 an, bis die Batterie leer ist (Polar, Known Issues) |
+
+## Oberfläche „Fusion“ (Build 2)
+
+Helles Gerätegehäuse mit erhabenen Tasten, schwarze Punktanzeige, laufendes Schreibpapier; Aufzeichnungen liegen als abgerissene Streifen im Fach. Farben, Maße und Anordnung stehen in `ios/EKG/Theme.swift` und `ios/EKG/Paper.swift`.
+
+| Datum | Entscheidung | Grund |
+|---|---|---|
+| 23.12.2026 | Schriften B612 (Papier) und Doto Black (Ziffern) liegen in der App, dazu beide OFL-Texte in `ios/EKG/Fonts/` | gehören zur Gestaltung; die Lizenz verlangt den Text dabei |
+| 23.12.2026 | Eigene Tab-Leiste statt der des Systems | die Systemleiste färbt sich nach dem Inhalt darunter, auf Papier und Gehäuse schwankt so der Kontrast |
+| 23.12.2026 | Das Papier läuft gleichmäßig, rund 0,85 s hinter dem Signal (`LivePaper`) | der H10 schickt Werte in Paketen; ohne Vorrat würde die Kurve ruckeln. Gespeichert wird weiter jedes Paket sofort |
+| 23.12.2026 | Ausfälle bleiben auf dem Papier so lang, wie sie waren, gestrichelt und beschriftet | eine zusammengeschobene Kurve sähe wie ein lückenloses EKG aus |
+| 23.12.2026 | Bei „Start“ und „Weiter aufzeichnen“ kommt frisches Papier | alles auf dem laufenden Streifen gehört zu dieser Aufzeichnung |
+| 23.12.2026 | Ein Marker sitzt auf dem Papier dort, wo er gespeichert wird, nicht unter dem Stift | der Stift hinkt dem Signal um 0,85 s hinterher; Anzeige und Export müssen übereinstimmen |
+| 23.12.2026 | Stopp-Rückfrage: „Weiter aufzeichnen“ nimmt sie sofort zurück, das nächste „Stopp“ fragt wieder | der Kern kennt nur „nach 5 s verfällt die Rückfrage“; gelöst in `AppModel.keepGoing`, der Kern bleibt unverändert |
+| 23.12.2026 | „Fertig“ wechselt in die Aufzeichnungen, der neue Streifen heißt dort „Gerade eben“ | man sieht sofort, dass die Aufzeichnung da ist |
+| 23.12.2026 | Löschen liegt in der Aufzeichnung im Menü „…“, mit Rückfrage | selten gebraucht und nicht umkehrbar, soll nicht neben Export liegen |
+| 23.12.2026 | Die Gurt-Taste öffnet immer das Gurt-Blatt; während einer Aufzeichnung zeigt es Verbindung, Kontakt und Akku statt der Auswahl | ein Gurtwechsel mitten in der Aufzeichnung ist nicht möglich, die Werte braucht man aber gerade dann |
+| 23.12.2026 | „Kein Medizinprodukt“ steht auch während der Aufzeichnung; ein Warnhinweis nimmt vorübergehend denselben Platz ein | der Hinweis muss bleiben; das Papier springt nicht |
+| 23.12.2026 | Das Papier füllt die Höhe, die das iPhone übrig hat | auf größeren iPhones bliebe sonst eine leere Fläche |
+| 23.12.2026 | Laufende Werte liegen getrennt (`LiveValues`), nur Aufnahme und Gurt-Blatt beobachten sie | sie ändern sich fünfmal je Sekunde; Liste und Aufzeichnung zeichneten sich sonst ständig neu, ein offenes Menü kam nie zur Ruhe und verlor Tipper |
+| 23.12.2026 | „Start“ geht auch ohne verbundenen Gurt; der Hinweis davor sagt, dass das EKG erst mit dem Gurt beginnt | der Gurt verbindet sich von selbst nach, eine gesperrte Taste hielte unterwegs auf; der Kern meldet die Zeit ohne Signal deutlich und schreibt sie als Lücke |
+| 23.12.2026 | Bei sehr großer Schrift stehen Zeilen mit zwei Enden untereinander (`Ends`), die feste Exportleiste wächst nur bis Stufe „Bedienungshilfen 1“ | sonst wurde der Stempel „Beispieldaten“ abgeschnitten und die Leiste verdeckte das EKG |
+| 24.12.2026 | Ein Testlauf ist entweder hell oder dunkel (Startargument `-look`), zwei getrennte Jobs auf GitHub | die ganzen Abläufe laufen wirklich in beiden Ansichten, und beide Jobs gleichzeitig |

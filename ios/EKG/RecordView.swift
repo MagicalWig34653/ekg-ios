@@ -1,132 +1,206 @@
 import EkgCore
 import SwiftUI
 
-/** Recording: strap and trace before the start; time, state, marker and STOPP while recording. */
+/** The recorder: strap key, display, running paper and the two keys. */
 struct RecordView: View {
     @EnvironmentObject private var model: AppModel
-    @State private var choosing = false
+    @EnvironmentObject private var live: LiveValues // read through the model
+    @State private var showingStrap = false
 
     var body: some View {
-        NavigationStack {
+        GeometryReader { geo in
             ScrollView {
-                VStack(spacing: 14) {
-                    if let f = model.field {
-                        if f.kind == .off { idle(f) } else { running(f) }
-                    }
-                    NotMedical()
-                }
-                .padding()
-            }
-            .background(Palette.background)
-            // The main buttons stay fixed above the tab bar, never behind it and never only after scrolling
-            .safeAreaInset(edge: .bottom, spacing: 0) {
                 if let f = model.field {
-                    VStack(spacing: 10) { buttons(f) }
-                        .padding(.horizontal)
-                        .padding(.vertical, 10)
-                        .background(Palette.background)
+                    VStack(spacing: 0) {
+                        TopRow { strapKey } trailing: {}
+                        display(f)
+                        RecorderBay(paper: model.paper, stamp: model.choice.isExample ? model.choice.name.uppercased() : nil,
+                                    writing: model.stage == .running || model.stage == .asking, torn: model.stage == .stopped)
+                            .frame(minHeight: 188, maxHeight: .infinity)
+                            .padding(.top, 24)
+                        notes(f)
+                    }
+                    .frame(minHeight: geo.size.height)
                 }
             }
-            .navigationTitle(title)
-            .sheet(isPresented: $choosing) { StrapView() }
-            .alert("Fehler", isPresented: Binding(get: { model.error != nil }, set: { if !$0 { model.error = nil } })) {
-                Button("OK", role: .cancel) {}
-            } message: { Text(model.error ?? "") }
+            .scrollBounceBehavior(.basedOnSize)
+            .scrollIndicators(.hidden)
+        }
+        // The keys stay fixed above the tab bar, never behind it and never only after scrolling
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            HStack(spacing: 20) { keys }
+                .padding(EdgeInsets(top: 10, leading: 20, bottom: 98, trailing: 20))
+                .background { // long hints scroll behind the keys
+                    LinearGradient(stops: [.init(color: Palette.bodyBottom.opacity(0), location: 0), .init(color: Palette.bodyBottom, location: 0.1)],
+                                   startPoint: .top, endPoint: .bottom)
+                }
+        }
+        .ignoresSafeArea(edges: .bottom)
+        .background(DeviceBody())
+        .sheet(isPresented: $showingStrap) { StrapView() }
+        .alert("Fehler", isPresented: Binding(get: { model.error != nil }, set: { if !$0 { model.error = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: { Text(model.error ?? "") }
+    }
+
+    private var strapKey: some View {
+        Button { showingStrap = true } label: {
+            SmallKeyLabel {
+                Circle().fill(model.linked && !model.choice.isExample ? Palette.linked : Palette.hole).frame(width: 9, height: 9)
+                Text(model.choice.name)
+            }
+        }
+        .buttonStyle(KeyStyle())
+        .fixedSize()
+        .accessibilityLabel("Gurt: \(model.choice.name)")
+        .accessibilityHint(model.recording ? "Zeigt Akku und Speicherstand" : "Gurt wählen")
+        .accessibilityIdentifier("strapKey")
+    }
+
+    // MARK: Display
+
+    private func display(_ f: Field) -> some View {
+        let contact = ContactText(model.contact)
+        return DisplayPanel(left: status, right: contact.text, rightColor: contact.color, big: model.clock,
+                            bigLabel: "Dauer \(model.clock)") {
+            switch model.stage {
+            case .ready:
+                DisplayPair(left: "Gurt-Akku \(model.battery.map { "\($0) %" } ?? "unbekannt")", right: "")
+            case .stopped:
+                DisplayPair(left: "gespeichert", right: summary(f))
+            default:
+                Ends(alignment: .center) {
+                    SavedDots(text: f.savedText ?? "")
+                } trailing: {
+                    Text(summary(f)).foregroundStyle(Palette.displayText).accessibilityIdentifier("displaySummary")
+                }
+            }
         }
     }
 
-    private var title: String {
-        guard let f = model.field, f.kind != .off else { return "Aufnahme" }
-        return f.title
-    }
-
-    @ViewBuilder private func idle(_ f: Field) -> some View {
-        Card(accent: model.choice.isExample ? Palette.warn : nil) {
-            Text("Gurt").font(.subheadline).foregroundStyle(Palette.muted)
-            Text(f.headline).font(.title3.bold()).accessibilityIdentifier("strapState")
-            if model.choice.isExample {
-                Text("Nachgespieltes Signal zum Ausprobieren ohne Gurt. Kein EKG von dir.")
-                    .font(.subheadline).foregroundStyle(Palette.warn)
-            }
-            Pair(label: "Gurt-Akku", value: model.battery.map { "\($0) %" } ?? "unbekannt")
-            if !model.choice.isExample && !model.linked {
-                Text("Gurt anlegen und die Elektroden anfeuchten: Er schaltet sich erst auf der Haut ein.")
-                    .font(.subheadline).foregroundStyle(Palette.warn)
-            }
-            SecondaryButton("Gurt wählen", height: 44) { choosing = true }
-        }
-        Card {
-            HStack {
-                Text("Signal").font(.subheadline).foregroundStyle(Palette.muted)
-                Spacer()
-                contactLabel(model.contact)
-            }
-            trace(height: 160)
-            if model.contact == .poor {
-                Text("Gurt anfeuchten, fester anlegen, direkt auf die Haut.").font(.subheadline).foregroundStyle(Palette.warn)
-            }
+    private var status: String {
+        switch model.stage {
+        case .ready: return model.linked ? "bereit" : "Gurt wird gesucht"
+        case .running: return "Aufzeichnung läuft"
+        case .asking: return "wirklich stoppen?"
+        case .stopped: return "gestoppt"
         }
     }
 
-    @ViewBuilder private func buttons(_ f: Field) -> some View {
-        switch f.kind {
-        case .off:
-            PrimaryButton("Aufzeichnung starten", height: 60) { model.start() }
+    private func summary(_ f: Field) -> String {
+        "\(f.gapText == "keine" ? "keine Lücken" : "Lücken \(f.gapText)") · \(model.markerCount) Marker"
+    }
+
+    // MARK: Notes under the paper
+
+    /// Same height while recording, so that the paper does not jump when a hint appears.
+    private func notes(_ f: Field) -> some View {
+        VStack(spacing: 8) {
+            if let warning = f.storageWarning {
+                Note(text: "⚠ \(warning)", color: Palette.warn)
+                if !warning.hasPrefix("Speichern") {
+                    Button { model.dismissStorage() } label: { SmallKeyLabel { Text("Verstanden") } }.buttonStyle(KeyStyle())
+                }
+            }
+            if let hint = hint(f) { Note(text: hint, color: Palette.warn) }
+            if model.stage == .ready || (hint(f) == nil && f.storageWarning == nil) { Note(text: notMedical) }
+        }
+        .frame(minHeight: 50, alignment: .top)
+        .padding(.top, 12)
+    }
+
+    private func hint(_ f: Field) -> String? {
+        switch model.stage {
+        case .ready:
+            if model.choice.isExample { return "Nachgespieltes Signal zum Ausprobieren ohne Gurt. Kein EKG von dir." }
+            if !model.linked {
+                return "Gurt anlegen und die Elektroden anfeuchten: Er schaltet sich erst auf der Haut ein. "
+                    + "Startest du schon jetzt, beginnt das EKG erst mit dem Gurt."
+            }
+        case .asking:
+            let left = f.headline.replacingOccurrences(of: "Wirklich stoppen? ", with: "")
+            return "\(left) Ohne zweites Tippen läuft die Aufzeichnung weiter."
         case .stopped:
-            PrimaryButton("Weiter aufzeichnen", height: 60) { model.resume() }
-            SecondaryButton("Fertig") { model.finish() }
-        default:
-            PrimaryButton("Marker setzen", height: 64) { model.marker() }
-            SecondaryButton(f.kind == .stopArmed ? "STOPP bestätigen" : "STOPP", color: Palette.danger) { model.stopTap() }
+            let left = f.detail?.split(separator: " ").dropFirst().first.map(String.init) ?? "" // "Noch 4:58 min: …"
+            return "Weiter aufzeichnen geht noch \(left) min, in derselben Aufzeichnung."
+        case .running:
+            if f.kind == .strapLost { return "\(f.headline) \(f.detail ?? "")" }
+        }
+        return model.contact == .poor ? "Gurt anfeuchten, fester anlegen, direkt auf die Haut." : nil
+    }
+
+    // MARK: Keys
+
+    @ViewBuilder private var keys: some View {
+        switch model.stage {
+        case .ready:
+            main("Start", label: "Aufzeichnung starten") { Circle().frame(width: 20, height: 20) } action: { model.start() }
+            markerKey.disabled(true)
+        case .running:
+            main("Stopp", label: "Stopp") { StopSymbol() } action: { model.stopTap() }
+            markerKey
+        case .asking:
+            main("Sicher?", label: "Stopp bestätigen") { StopSymbol() } action: { model.stopTap() }
+            continueKey
+        case .stopped:
+            main("Fertig", label: "Fertig") {} action: { model.finish() }
+            continueKey
         }
     }
 
-    private func trace(height: CGFloat) -> some View {
-        TraceView(values: model.live, slots: 6 * 130, height: height)
-            .accessibilityElement()
-            .accessibilityLabel("EKG-Kurve, letzte 6 Sekunden")
-            .accessibilityValue("\(model.live.count) Werte")
-            .accessibilityIdentifier("liveTrace")
+    private func main(_ title: String, label: String, @ViewBuilder symbol: () -> some View, action: @escaping () -> Void) -> some View {
+        Button(action: action) { MainKeyLabel(title: title, symbol: symbol) }
+            .buttonStyle(KeyStyle(orange: true, radius: 54))
+            .accessibilityLabel(label)
+            .accessibilityIdentifier("mainKey")
     }
 
-    @ViewBuilder private func contactLabel(_ c: ContactState?) -> some View {
-        switch c {
-        case .good: Text("● Kontakt gut").foregroundStyle(Palette.good).font(.subheadline.bold())
-        case .poor: Text("▲ Kontakt schlecht").foregroundStyle(Palette.warn).font(.subheadline.bold())
-        case .checking: Text("Kontakt wird geprüft …").foregroundStyle(Palette.muted).font(.subheadline)
-        default: Text("✕ Kein Signal").foregroundStyle(Palette.danger).font(.subheadline.bold())
+    private var markerKey: some View {
+        Button { model.marker() } label: {
+            WideKeyLabel(title: "Marker setzen") { MarkerRing(number: model.stage == .ready ? 1 : model.markerCount + 1) }
         }
+        .buttonStyle(KeyStyle())
+        .accessibilityLabel("Marker setzen")
     }
 
-    private func color(_ kind: FieldKind) -> Color {
-        switch kind {
-        case .running: return Palette.good
-        case .poor, .manualPause, .stopArmed: return Palette.warn
-        case .strapLost: return Palette.danger
-        default: return Palette.text
+    private var continueKey: some View {
+        Button { model.resume() } label: { WideKeyLabel(title: "Weiter aufzeichnen") {} }.buttonStyle(KeyStyle())
+    }
+}
+
+private struct StopSymbol: View {
+    var body: some View { RoundedRectangle(cornerRadius: 3).frame(width: 19, height: 19) }
+}
+
+/** Contact in the words of the display; symbol and colour only when something is wrong. */
+struct ContactText {
+    let text: String
+    let color: Color
+
+    init(_ state: ContactState?) {
+        switch state {
+        case .good?: (text, color) = ("Kontakt gut", Palette.displayText)
+        case .poor?: (text, color) = ("▲ Kontakt schlecht", Palette.displayWarn)
+        case .checking?: (text, color) = ("Kontakt wird geprüft", Palette.displayMuted)
+        default: (text, color) = ("✕ kein Signal", Palette.displayError)
         }
     }
+}
 
-    @ViewBuilder private func running(_ f: Field) -> some View {
-        Card(accent: f.kind == .strapLost ? Palette.danger : f.kind == .stopArmed ? Palette.warn : nil) {
-            Text(f.headline).font(.title2.bold()).foregroundStyle(color(f.kind)).accessibilityIdentifier("headline")
-            if let d = f.detail { Text(d).font(.subheadline).foregroundStyle(Palette.muted) }
-        }
-        if f.kind != .stopped {
-            Card { trace(height: 120) } // flat, so the values below stay above the buttons
-        }
-        if let w = f.storageWarning {
-            Card(accent: Palette.warn) {
-                Text(w).foregroundStyle(Palette.warn)
-                if !w.hasPrefix("Speichern") { SecondaryButton("Verstanden", height: 44) { model.dismissStorage() } }
+/** One dot per second since the last save (every 5 s); green right after saving. */
+private struct SavedDots: View {
+    let text: String // "gesichert vor 3 s", before the first save "gesichert wird schon"
+
+    var body: some View {
+        let seconds = text.split(separator: " ").compactMap { Int($0) }.first
+        HStack(spacing: 5) {
+            ForEach(0..<5, id: \.self) { i in
+                Circle().fill(seconds == 0 ? Palette.displaySaved : i <= seconds ?? -1 ? Palette.displayText : Palette.displayOff)
+                    .frame(width: 8, height: 8)
             }
         }
-        Card {
-            Pair(label: "Gurt", value: model.choice.name, color: model.choice.isExample ? Palette.warn : Palette.text)
-            Pair(label: "Gurt-Akku", value: f.batteryText)
-            Pair(label: "Gespeichert", value: f.savedText ?? "")
-            Pair(label: "Lücken", value: f.gapText)
-            Pair(label: "Marker", value: f.markerText)
-        }
+        .accessibilityElement()
+        .accessibilityLabel(text)
+        .accessibilityIdentifier("saved")
     }
 }

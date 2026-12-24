@@ -316,10 +316,14 @@ final class StrapScanner: NSObject, ObservableObject, CBCentralManagerDelegate {
         switch what {
         case "off": state = .off
         case "denied": state = .denied
-        case "none": state = .nothingFound
-        case "found":
-            straps = [FoundStrap(id: UUID(uuidString: "11111111-2222-3333-4444-555555555555")!, name: "Polar H10 9A3F2B21")]
-            state = .found
+        case "none", "found": // after 2 s of searching
+            timeout = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(2))
+                guard !Task.isCancelled, let self else { return }
+                if what == "none" { self.state = .nothingFound } else {
+                    self.add(UUID(uuidString: "11111111-2222-3333-4444-555555555555")!, "Polar H10 9A3F2B21")
+                }
+            }
         default: state = .searching
         }
     }
