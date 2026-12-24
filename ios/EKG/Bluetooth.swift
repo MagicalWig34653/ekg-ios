@@ -4,8 +4,9 @@ import Foundation
 import UIKit
 
 /**
- * iOS radio side of the Polar H10 (PMD); state and packets live in `H10Strap` from the shared core. Checked against
- * Polar's PMD specification and SDK (docs/bluetooth-h10.md), not yet against a real strap.
+ * iOS radio side of the Polar H10 (PMD, plus the standard heart rate service for the pulse); state and packets live in
+ * `H10Strap` from the shared core. Checked against Polar's PMD specification and SDK (docs/bluetooth-h10.md), not yet
+ * against a real strap.
  */
 final class BleRadio: NSObject, H10Radio, CBCentralManagerDelegate, CBPeripheralDelegate {
     let id: UUID
@@ -25,6 +26,8 @@ final class BleRadio: NSObject, H10Radio, CBCentralManagerDelegate, CBPeripheral
     private static let dataId = CBUUID(string: PolarPmd.shared.DATA)
     private static let batteryService = CBUUID(string: "180F")
     private static let batteryLevel = CBUUID(string: "2A19")
+    private static let heartRateService = CBUUID(string: HeartRate.shared.SERVICE)
+    private static let heartRateId = CBUUID(string: HeartRate.shared.MEASUREMENT)
 
     init(id: UUID, onData: @escaping @MainActor () -> Void) {
         self.id = id
@@ -117,7 +120,7 @@ final class BleRadio: NSObject, H10Radio, CBCentralManagerDelegate, CBPeripheral
         guard p === peripheral else { return }
         stayAwake()
         strap.onLinked(nowMs: AppModel.now())
-        p.discoverServices([Self.service, Self.batteryService])
+        p.discoverServices([Self.service, Self.batteryService, Self.heartRateService])
     }
 
     func centralManager(_ central: CBCentralManager, didFailToConnect p: CBPeripheral, error: Error?) {
@@ -154,7 +157,12 @@ final class BleRadio: NSObject, H10Radio, CBCentralManagerDelegate, CBPeripheral
         guard p === peripheral else { return }
         guard p.services?.contains(where: { $0.uuid == Self.service }) == true else { return failed() }
         for s in p.services ?? [] {
-            p.discoverCharacteristics(s.uuid == Self.service ? [Self.controlId, Self.dataId] : [Self.batteryLevel], for: s)
+            let ids: [CBUUID] = switch s.uuid {
+            case Self.service: [Self.controlId, Self.dataId]
+            case Self.heartRateService: [Self.heartRateId]
+            default: [Self.batteryLevel]
+            }
+            p.discoverCharacteristics(ids, for: s)
         }
     }
 
@@ -164,6 +172,10 @@ final class BleRadio: NSObject, H10Radio, CBCentralManagerDelegate, CBPeripheral
             if let c = s.characteristics?.first { p.readValue(for: c) }
             return
         }
+        if s.uuid == Self.heartRateService { // the pulse is an extra: it does not take part in the setup below
+            if let c = s.characteristics?.first { p.setNotifyValue(true, for: c) }
+            return
+        }
         control = s.characteristics?.first { $0.uuid == Self.controlId }
         data = s.characteristics?.first { $0.uuid == Self.dataId }
         guard let control, data != nil else { return failed() }
@@ -171,7 +183,7 @@ final class BleRadio: NSObject, H10Radio, CBCentralManagerDelegate, CBPeripheral
     }
 
     func peripheral(_ p: CBPeripheral, didUpdateNotificationStateFor c: CBCharacteristic, error: Error?) {
-        guard p === peripheral else { return }
+        guard p === peripheral, c.uuid != Self.heartRateId else { return } // without it there is just no pulse
         if let error { return refused(p, error) { p.setNotifyValue(true, for: c) } }
         if c.uuid == Self.controlId, let data {
             p.setNotifyValue(true, for: data)
@@ -209,6 +221,8 @@ final class BleRadio: NSObject, H10Radio, CBCentralManagerDelegate, CBPeripheral
     func peripheral(_ p: CBPeripheral, didUpdateValueFor c: CBCharacteristic, error: Error?) {
         guard p === peripheral, error == nil, let value = c.value else { return }
         switch c.uuid {
+        case Self.heartRateId:
+            strap.onHeartRate(data: Self.kotlin(value), atMs: AppModel.now())
         case Self.batteryLevel:
             if let percent = value.first { strap.onBattery(percent: Int32(percent)) }
         case Self.controlId:

@@ -68,6 +68,7 @@ extension E2ETests {
         XCTAssertFalse(notification.exists, "not before 30 s")
         XCTAssertTrue(notification.waitForExistence(timeout: 60), "no notification about the lost strap")
         XCTAssertGreaterThan(Date().timeIntervalSince(started), 40, "the notification came too early")
+        allowLiveActivity()
         systemShot("45-lock-strap-lost")
         onLockScreen("Aufzeichnung läuft", timeout: 60)
         onLockScreen("Puls 72", timeout: 20)
@@ -151,20 +152,22 @@ extension E2ETests {
 
     /** iOS asks on the lock screen, the first time, whether this app may go on showing activities. */
     private func allowLiveActivity() {
-        for name in ["Erlauben", "Immer erlauben", "Allow", "Always Allow"] where springboard.buttons[name].exists {
-            springboard.buttons[name].tap()
-            return
-        }
+        let names = ["Erlauben", "Immer erlauben", "Allow", "Always Allow"]
+        let ask = springboard.buttons.matching(NSPredicate(format: "label IN %@", names)).firstMatch
+        if ask.waitForExistence(timeout: 3) { ask.tap() }
     }
 
+    /** Asked once per installation: tools/ios-e2e.sh runs the test that says no first and removes the app afterwards. */
     private func answerNotifications(allow: Bool) {
         let button = springboard.alerts.buttons[allow ? "Erlauben" : "Nicht erlauben"]
         XCTAssertTrue(button.waitForExistence(timeout: 10), "no question about notifications")
         button.tap()
     }
 
+    /** Text of the display itself: the warning about the lost strap says some of the same words and is left out. */
     private func lockText(_ text: String) -> XCUIElement {
-        springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+        let match = NSPredicate(format: "label CONTAINS %@ AND NOT label CONTAINS %@", text, "Brustgurt")
+        return springboard.descendants(matching: .any).matching(match).firstMatch
     }
 
     private func onLockScreen(_ text: String, timeout: TimeInterval = 15, file: StaticString = #filePath, line: UInt = #line) {

@@ -22,9 +22,21 @@ UDID=$(xcrun simctl create "EKG E2E $$" "$DEVICE" "$RUNTIME")
 trap 'xcrun simctl shutdown "$UDID" >/dev/null 2>&1 || true; xcrun simctl delete "$UDID"' EXIT
 xcrun simctl bootstatus "$UDID" -b >/dev/null # the first start takes minutes on a small machine; do not test meanwhile
 status=0
-TEST_RUNNER_LOOK="${EKG_LOOK:-light}" TEST_RUNNER_SHOTS_DIR="${EKG_SHOTS_DIR:-$ROOT/ios/build/shots}" xcodebuild test -project ios/EKG.xcodeproj -scheme EKG \
-  -destination "id=$UDID" -derivedDataPath "${EKG_DERIVED_DATA:-ios/build/dd}" -collect-test-diagnostics never \
-  -parallel-testing-enabled NO "$@" || status=$?
+ui_tests() {
+  TEST_RUNNER_LOOK="${EKG_LOOK:-light}" TEST_RUNNER_SHOTS_DIR="${EKG_SHOTS_DIR:-$ROOT/ios/build/shots}" xcodebuild test -project ios/EKG.xcodeproj -scheme EKG \
+    -destination "id=$UDID" -derivedDataPath "${EKG_DERIVED_DATA:-ios/build/dd}" -collect-test-diagnostics never \
+    -parallel-testing-enabled NO "$@" || status=$?
+}
+if [ "$#" -gt 0 ]; then
+  ui_tests "$@"
+else
+  # iOS asks about notifications once per installation: the flow that says no runs first, then the app is removed
+  DENIED=EKGUITests/E2ETests/testLockScreenShowsTheRecordingAndItsKeysWork
+  ui_tests -only-testing:$DENIED
+  xcrun simctl boot "$UDID" >/dev/null 2>&1 || true
+  xcrun simctl uninstall "$UDID" de.linolaske.ekg
+  ui_tests -skip-testing:$DENIED
+fi
 
 # every export in the app's documents folder must match its checksum and be readable as EDF+
 xcrun simctl boot "$UDID" >/dev/null 2>&1 || true
