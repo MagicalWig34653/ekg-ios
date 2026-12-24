@@ -16,27 +16,14 @@ final class E2ETests: XCTestCase {
     // MARK: Main success path
 
     func testFirstStartRecordListExportDelete() {
-        launch("-reset")
-        see("Kein Medizinprodukt")
-        shot("01-notice")
-        app.buttons["Verstanden"].tap()
-
-        label("displayLeft", contains: "bereit")
-        label("displayRight", contains: "Kontakt gut", timeout: 30)
-        XCTAssertTrue(app.buttons["strapKey"].label.contains("Beispieldaten"), "sample data must be named")
-        see("Kein EKG von dir", contains: true)
-        see("Kein Medizinprodukt", contains: true)
-        XCTAssertFalse(app.buttons["Marker setzen"].isEnabled, "no marker without a recording")
-        Thread.sleep(forTimeInterval: 5) // paper full of signal
-        shot("02-ready")
-
-        app.buttons["Aufzeichnung starten"].tap()
-        label("displayLeft", contains: "Aufzeichnung läuft")
-        label("displayRight", contains: "Kontakt gut", timeout: 30)
-        app.buttons["Marker setzen"].tap()
-        label("displaySummary", contains: "1 Marker")
-        Thread.sleep(forTimeInterval: 2) // until the marker has come out of the recorder
-        shot("03-recording")
+        // Picture 03 has to show the marker and no gap. When the machine hangs for seconds, the sample data get a gap and
+        // the marker is off the paper: start over, at most twice.
+        var attempts = 1
+        while !recordWithMarker() {
+            print("03-recording: the machine was too slow, attempt \(attempts)")
+            attempts += 1
+            if attempts > 3 { return XCTFail("no recording without a gap in 3 attempts") }
+        }
 
         app.buttons["Stopp"].tap()
         XCTAssertTrue(app.buttons["Stopp bestätigen"].waitForExistence(timeout: 3), "one tap must not stop")
@@ -124,6 +111,38 @@ final class E2ETests: XCTestCase {
         delete()
         app.buttons["Endgültig löschen"].tap()
         see("Noch keine Aufzeichnung.")
+    }
+
+    /** First start up to a running recording with one marker; false if the machine was too slow for the picture. */
+    private func recordWithMarker() -> Bool {
+        launch("-reset")
+        see("Kein Medizinprodukt")
+        shot("01-notice")
+        app.buttons["Verstanden"].tap()
+
+        label("displayLeft", contains: "bereit")
+        label("displayRight", contains: "Kontakt gut", timeout: 30)
+        XCTAssertEqual(app.buttons["strapKey"].label, "Gurt wählen", "the way to the strap must be visible")
+        see("tippe oben links auf „Gurt wählen“", contains: true)
+        see("Beispieldaten") // named on the display
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Akku'")).firstMatch.exists, "no strap, no battery")
+        see("kein EKG von dir", contains: true)
+        see("Kein Medizinprodukt", contains: true)
+        XCTAssertFalse(app.buttons["Marker setzen"].isEnabled, "no marker without a recording")
+        Thread.sleep(forTimeInterval: 5) // paper full of signal
+        shot("02-ready")
+
+        app.buttons["Aufzeichnung starten"].tap()
+        label("displayLeft", contains: "Aufzeichnung läuft")
+        label("displayRight", contains: "Kontakt gut", timeout: 30)
+        XCTAssertEqual(app.buttons["strapKey"].label, "Beispieldaten", "sample data must be named")
+        let tapped = Date()
+        app.buttons["Marker setzen"].tap()
+        Thread.sleep(forTimeInterval: 1.5) // until the marker has come out of the recorder
+        shot("03-recording")
+        let onPaper = Date().timeIntervalSince(tapped) < 6 // then it has left the paper on the other side
+        label("displaySummary", contains: "1 Marker")
+        return onPaper && app.staticTexts["displaySummary"].firstMatch.label.contains("keine Lücken")
     }
 
     // MARK: Strap loss, abort, errors
@@ -224,10 +243,12 @@ final class E2ETests: XCTestCase {
         app.buttons["Verstanden"].tap()
         tab("Aufzeichnungen")
         see("Noch keine Aufzeichnung.")
+        see("tippe unter „Aufnahme“ oben links auf „Gurt wählen“", contains: true)
         shot("16-list-empty")
         app.buttons["Zur Aufnahme"].tap()
         app.buttons["strapKey"].tap()
         see("Bluetooth ist aus.")
+        noStrapClaimed()
         shot("17-bluetooth-off")
 
         for (state, text, name) in [("denied", "Die App darf Bluetooth nicht nutzen.", "18-bluetooth-denied"),
@@ -240,6 +261,7 @@ final class E2ETests: XCTestCase {
             if state != "denied" { see("Suche läuft …") }
             see(text, contains: true)
             if state != "searching" { gone("Suche läuft") }
+            noStrapClaimed()
             shot(name)
         }
         app.buttons["choice.h10"].tap()
@@ -252,10 +274,11 @@ final class E2ETests: XCTestCase {
         launch() // without -bt: the real scan; the simulator has no Bluetooth
         XCTAssertTrue(app.buttons["strapKey"].label.contains("Polar H10"), "the choice persists")
         app.buttons["strapKey"].tap()
+        see("wird gesucht") // a chosen strap has its state on the display
         see("Dieses Gerät hat kein Bluetooth.")
         app.buttons["choice.mitbih"].tap()
         XCTAssertTrue(app.buttons["strapKey"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["strapKey"].label.contains("MIT-BIH"))
+        see("Beispieldaten MIT-BIH")
         label("displayRight", contains: "Kontakt gut", timeout: 30)
         Thread.sleep(forTimeInterval: 5)
         shot("23-research-ecg")
@@ -280,12 +303,14 @@ final class E2ETests: XCTestCase {
         app.buttons["strapKey"].tap() // while recording: values instead of the choice
         see("Aufzeichnung läuft")
         XCTAssertFalse(app.buttons["choice.example"].exists, "no other strap while recording")
+        noStrapClaimed()
         shot("27-strap-while-recording")
         app.buttons["Schließen"].tap()
         stop()
 
         let broken = app.buttons.matching(NSPredicate(format: "identifier == 'recording' AND label CONTAINS 'nicht lesbar'")).firstMatch
         XCTAssertTrue(broken.waitForExistence(timeout: 5))
+        shot("35-list-several")
         broken.tap()
         see("lässt sich nicht anzeigen", contains: true)
         XCTAssertFalse(app.buttons["Exportieren"].exists)
@@ -356,6 +381,14 @@ final class E2ETests: XCTestCase {
     private func delete() {
         app.buttons["more"].tap()
         app.buttons["Löschen"].tap()
+    }
+
+    /** With sample data the strap sheet must not look as if a strap were connected. */
+    private func noStrapClaimed(file: StaticString = #filePath, line: UInt = #line) {
+        see("kein Gurt gewählt", file: file, line: line)
+        XCTAssertFalse(app.staticTexts["verbunden"].exists, "connected without a strap", file: file, line: line)
+        XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Gurt-Akku ' AND NOT label CONTAINS 'unbekannt'")).count, 0,
+                       "battery without a strap", file: file, line: line)
     }
 
     private func see(_ text: String, contains: Bool = false, timeout: TimeInterval = 10,

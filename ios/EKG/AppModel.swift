@@ -181,7 +181,7 @@ final class AppModel: ObservableObject {
         field = f
         linked = engine.linked()
         contact = engine.contactState()
-        battery = (choice.isExample ? replay?.strap : ble?.strap)?.batteryPercent?.intValue
+        battery = choice.isExample ? nil : ble?.strap.batteryPercent?.intValue // sample data have no strap, so no battery either
         if f.kind != .stopArmed { keepGoing = false }
         if f.kind != .stopped { // a torn-off strip stays as it is
             let now = AppModel.now()

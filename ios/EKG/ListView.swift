@@ -41,7 +41,8 @@ struct ListView: View {
         TextStrip(title: "Noch keine Aufzeichnung.") {
             Text("Starte sie unter „Aufnahme“ mit der orangen Taste.")
             if model.choice.isExample {
-                Text("Noch ist kein Gurt gewählt: Bis dahin werden Beispieldaten aufgezeichnet.").foregroundStyle(Palette.paperMuted)
+                Text("Noch ist kein Gurt gewählt, darum kommen Beispieldaten. Für dein eigenes EKG tippe unter „Aufnahme“ oben links auf „Gurt wählen“.")
+                    .foregroundStyle(Palette.paperMuted)
             }
         }
         Button { model.tab = .record } label: { SmallKeyLabel { Text("Zur Aufnahme") } }

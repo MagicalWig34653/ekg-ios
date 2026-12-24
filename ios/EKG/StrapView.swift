@@ -28,10 +28,12 @@ struct StrapView: View {
 
     private var display: some View {
         let contact = ContactText(model.contact)
-        let battery = model.battery.map { "\($0)%" } ?? "--%"
-        return DisplayPanel(left: model.choice.name, right: contact.text, rightColor: contact.color, big: battery,
+        let example = model.choice.isExample // no strap: nothing here may look like a connected one
+        let choosing = example && !model.recording
+        return DisplayPanel(left: choosing ? "Gurt wählen" : model.choice.name, right: choosing ? "" : contact.text,
+                            rightColor: contact.color, big: model.battery.map { "\($0)%" } ?? "--%",
                             bigLabel: "Gurt-Akku \(model.battery.map { "\($0) %" } ?? "unbekannt")") {
-            DisplayPair(left: "Gurt-Akku", right: model.linked ? "verbunden" : "wird gesucht")
+            DisplayPair(left: "Gurt-Akku", right: example ? "kein Gurt gewählt" : model.linked ? "verbunden" : "wird gesucht")
         }
     }
 
@@ -41,7 +43,7 @@ struct StrapView: View {
                 fact("Speicher", f.savedText ?? "")
                 fact("Lücken", f.gapText)
                 fact("Marker", f.markerText)
-                fact("Gurt-Akku", f.batteryText)
+                if !model.choice.isExample { fact("Gurt-Akku", f.batteryText) }
             }
             Note(text: "Einen anderen Gurt kannst du wählen, sobald die Aufzeichnung beendet ist.")
         }

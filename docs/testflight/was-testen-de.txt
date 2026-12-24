@@ -2,7 +2,7 @@ Neu in diesem Build: das neue Aussehen. Die App sieht jetzt aus wie ein kleiner 
 
 Bisher ist die App nur mit Beispieldaten geprüft, noch nie mit einem echten Gurt. Genau das ist dein Test:
 
-1. Polar H10 anfeuchten und anlegen. Oben links auf die Taste „Beispieldaten“ tippen, Bluetooth erlauben und deinen Polar H10 verbinden. Fragt das iPhone nach dem Koppeln, bitte zustimmen.
+1. Polar H10 anfeuchten und anlegen. Oben links auf „Gurt wählen“ tippen, Bluetooth erlauben und deinen Polar H10 verbinden. Fragt das iPhone nach dem Koppeln, bitte zustimmen.
 2. Warten, bis in der Anzeige „Kontakt gut“ steht, dann die orange Taste „Start“ drücken. Einmal „Marker setzen“.
 3. Bildschirm ausschalten und einige Minuten warten. Danach „Stopp“, „Sicher?“ und „Fertig“: Der Streifen fällt ins Fach „Aufzeichnungen“.
 4. Den Streifen antippen: Ist das EKG zu sehen? Gibt es Lücken? Export über die orange Taste, Löschen über „…“ oben rechts.

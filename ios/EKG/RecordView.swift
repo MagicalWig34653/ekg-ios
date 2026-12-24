@@ -47,15 +47,18 @@ struct RecordView: View {
         Button { showingStrap = true } label: {
             SmallKeyLabel {
                 Circle().fill(model.linked && !model.choice.isExample ? Palette.linked : Palette.hole).frame(width: 9, height: 9)
-                Text(model.choice.name)
+                Text(strapTitle)
             }
         }
         .buttonStyle(KeyStyle())
         .fixedSize()
-        .accessibilityLabel("Gurt: \(model.choice.name)")
-        .accessibilityHint(model.recording ? "Zeigt Akku und Speicherstand" : "Gurt wählen")
+        .accessibilityLabel(model.choice.isExample ? strapTitle : "Gurt: \(strapTitle)")
+        .accessibilityHint(model.recording ? "Zeigt Akku und Speicherstand" : "Öffnet die Gurtwahl")
         .accessibilityIdentifier("strapKey")
     }
+
+    /// Without a strap the key says what it is for; the sample data are named on the display and on the paper.
+    private var strapTitle: String { model.choice.isExample && !model.recording ? "Gurt wählen" : model.choice.name }
 
     // MARK: Display
 
@@ -65,7 +68,8 @@ struct RecordView: View {
                             bigLabel: "Dauer \(model.clock)") {
             switch model.stage {
             case .ready:
-                DisplayPair(left: "Gurt-Akku \(model.battery.map { "\($0) %" } ?? "unbekannt")", right: "")
+                DisplayPair(left: model.choice.isExample ? model.choice.name
+                                : "Gurt-Akku \(model.battery.map { "\($0) %" } ?? "unbekannt")", right: "")
             case .stopped:
                 DisplayPair(left: "gespeichert", right: summary(f))
             default:
@@ -97,8 +101,10 @@ struct RecordView: View {
     private func notes(_ f: Field) -> some View {
         VStack(spacing: 8) {
             if let warning = f.storageWarning {
-                Note(text: "⚠ \(warning)", color: Palette.warn)
-                if !warning.hasPrefix("Speichern") {
+                let failing = warning.hasPrefix("Speichern")
+                Note(text: "⚠ \(warning)" + (failing ? "" : " Bitte Platz schaffen: Ist der Speicher voll, wird nichts mehr gesichert."),
+                     color: Palette.warn)
+                if !failing {
                     Button { model.dismissStorage() } label: { SmallKeyLabel { Text("Verstanden") } }.buttonStyle(KeyStyle())
                 }
             }
@@ -112,7 +118,7 @@ struct RecordView: View {
     private func hint(_ f: Field) -> String? {
         switch model.stage {
         case .ready:
-            if model.choice.isExample { return "Nachgespieltes Signal zum Ausprobieren ohne Gurt. Kein EKG von dir." }
+            if model.choice.isExample { return "Nachgespieltes Signal, kein EKG von dir. Für dein eigenes EKG tippe oben links auf „Gurt wählen“." }
             if !model.linked {
                 return "Gurt anlegen und die Elektroden anfeuchten: Er schaltet sich erst auf der Haut ein. "
                     + "Startest du schon jetzt, beginnt das EKG erst mit dem Gurt."
