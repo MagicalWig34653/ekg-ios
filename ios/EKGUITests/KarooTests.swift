@@ -21,7 +21,7 @@ final class KarooTests: XCTestCase {
         let first = try karoo("add"), big = try karoo("add 400")
         launch("-reset")
         app.buttons["Verstanden"].tap()
-        app.buttons["tab.list"].tap()
+        app.tabBars.buttons["Aufzeichnungen"].tap()
         see("Oder hole sie vom Karoo")
         shot("50-empty")
         app.buttons["karooKey"].tap()
@@ -73,23 +73,23 @@ final class KarooTests: XCTestCase {
 
         // the pairing survives the end of the app
         launch()
-        app.buttons["tab.list"].tap()
+        app.tabBars.buttons["Aufzeichnungen"].tap()
         let third = try karoo("add")
         try arrives([first, big, second, third])
 
         // the iPhone records itself: nothing comes until it is done
-        app.buttons["tab.record"].tap()
+        app.tabBars.buttons["Aufnahme"].tap()
         app.buttons["Aufzeichnung starten"].tap()
         XCTAssertTrue(app.buttons["Stopp"].waitForExistence(timeout: 5))
         let fourth = try karoo("add")
-        app.buttons["tab.list"].tap()
+        app.tabBars.buttons["Aufzeichnungen"].tap()
         app.buttons["karooKey"].tap()
         see("Dieses iPhone zeichnet selbst auf.")
         XCTAssertFalse(app.buttons["QR-Code scannen"].exists)
         shot("58-iphone-records")
         try stays([first, big, second, third])
         app.buttons["Schließen"].tap()
-        app.buttons["tab.record"].tap()
+        app.tabBars.buttons["Aufnahme"].tap()
         app.buttons["Stopp"].tap()
         app.buttons["Stopp bestätigen"].tap()
         app.buttons["Fertig"].tap()
@@ -284,7 +284,7 @@ final class KarooTests: XCTestCase {
     /// To the sheet about the Karoo.
     private func open() {
         app.buttons["Verstanden"].tap()
-        app.buttons["tab.list"].tap()
+        app.tabBars.buttons["Aufzeichnungen"].tap()
         app.buttons["karooKey"].tap()
         label("displayRight", "nicht gekoppelt")
     }

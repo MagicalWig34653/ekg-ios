@@ -12,7 +12,7 @@ final class CrossDeviceTests: XCTestCase {
         app.launchArguments = ["-reset", "-cameraFile", camera.path, "-look", look]
         app.launch()
         app.buttons["Verstanden"].tap()
-        app.buttons["tab.list"].tap()
+        app.tabBars.buttons["Aufzeichnungen"].tap()
         app.buttons["karooKey"].tap()
         app.buttons["QR-Code scannen"].tap()
         let paired = app.staticTexts.matching(identifier: "displayRight").matching(NSPredicate(format: "label == 'gekoppelt'")).firstMatch
