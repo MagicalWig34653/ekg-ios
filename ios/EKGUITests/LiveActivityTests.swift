@@ -61,6 +61,8 @@ extension E2ETests {
         app.buttons["Aufzeichnung starten"].tap()
         let started = Date()
         answerNotifications(allow: true)
+        // the locked simulator may suspend the app just as the strap drops, so the loss has to be seen before locking
+        see("Kein Signal vom Gurt", contains: true, timeout: 60)
         lock()
         onLockScreen("Gurt verloren")
         onLockScreen("Puls unbekannt")
