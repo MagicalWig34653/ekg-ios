@@ -236,6 +236,41 @@ final class E2ETests: XCTestCase {
         shot("39-markers-list")
     }
 
+    /** A marker that could not be saved is named as lost, felt as a failure and not counted; setting it again works. */
+    func testFailedMarkerIsNamedAndNotCounted() {
+        launch("-reset", "-markerFails", "-hapticLog", hapticLog)
+        app.buttons["Verstanden"].tap()
+        label("displayRight", contains: "Kontakt gut", timeout: 30)
+        app.buttons["Aufzeichnung starten"].tap()
+        label("displayLeft", contains: "Aufzeichnung läuft")
+        app.buttons["Marker setzen"].tap()
+        see("Marker nicht gespeichert", contains: true)
+        label("displaySummary", contains: "0 Marker")
+        played(["keyPress", "recordingStarted", "failure"])
+        shot("40-marker-failed")
+
+        app.buttons["Marker setzen"].tap()
+        label("displaySummary", contains: "1 Marker")
+        gone("Marker nicht gespeichert")
+        played(["keyPress", "recordingStarted", "failure", "marker"])
+    }
+
+    func testLostMarkerNoteEndsWithAStoppedRecording() {
+        launch("-reset", "-markerFails")
+        app.buttons["Verstanden"].tap()
+        label("displayRight", contains: "Kontakt gut", timeout: 30)
+        app.buttons["Aufzeichnung starten"].tap()
+        label("displayLeft", contains: "Aufzeichnung läuft")
+        app.buttons["Marker setzen"].tap()
+        see("Marker nicht gespeichert", contains: true)
+
+        app.buttons["Stopp"].tap()
+        app.buttons["Stopp bestätigen"].tap()
+        app.buttons["Weiter aufzeichnen"].tap()
+        XCTAssertTrue(app.buttons["Stopp"].waitForExistence(timeout: 5), "recording keeps running")
+        gone("Marker nicht gespeichert")
+    }
+
     // MARK: Haptics (the app writes down every one it plays; the simulator cannot vibrate)
 
     func testHapticsFollowTheEventsAndNeverTheHeartbeat() {
