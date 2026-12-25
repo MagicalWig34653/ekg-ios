@@ -101,7 +101,7 @@ final class AppModel: ObservableObject {
     var clock: String {
         switch stage {
         case .ready: return Format.shared.duration(sec: 0)
-        case .stopped: return field?.headline.split(separator: " ").first.map(String.init) ?? "" // "0:00:12 gespeichert"
+        case .stopped: return field?.savedDurationSec.map { Format.shared.duration(sec: $0.doubleValue) } ?? ""
         default: return Format.shared.duration(sec: Double(AppModel.now() - startedAt) / 1000)
         }
     }
@@ -223,7 +223,7 @@ final class AppModel: ObservableObject {
             up: engine.linked() && state != ContactState.none,
             realStrap: !choice.isExample,
             contact: state == ContactState.good ? .good : state == ContactState.poor ? .poor : .other,
-            storage: f.storageWarning.map { $0.hasPrefix("Speichern") ? "failing" : "low" },
+            storage: f.storageWarningKind.map { $0 == .writeFailed ? "failing" : "low" },
             at: Double(AppModel.now()) / 1000
         ).forEach(Haptics.app.signal)
     }

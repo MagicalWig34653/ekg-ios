@@ -15,6 +15,8 @@ Entscheidungen zu Dateiformat, Ablauf und Kern stehen in `karoo/docs/entscheidun
 | 25.12.2026 | Beendet iOS die App während der Aufzeichnung, wird nicht fortgesetzt: beim nächsten Start sagt eine Meldung einmal, bis wann gespeichert wurde, und die Liste zeigt „abgebrochen“. Keine Wiederherstellung der Bluetooth-Verbindung durch iOS | Karte FA8767C8 lässt beides zu; das Fortsetzen braucht einen Umbau und lässt sich nur am Gerät prüfen |
 | 25.12.2026 | In einer geöffneten Aufzeichnung springt je Lücke eine Taste an die Stelle, wie bei den Markern | in zehn Stunden mit Fenstern von 6 s war eine Lücke nicht zu finden |
 | 25.12.2026 | Der Langlauf über eine ganze Nacht läuft in virtueller Zeit (`-night <Stunden>`, `ios/EKG/DebugNight.swift`, Test `testTenHourNight` nur mit `NIGHT=1`) | derselbe Weg durch Kern und Datei wie in echt, in Minuten statt Stunden; der einzige Simulator bleibt frei |
+| 25.12.2026 | Die App liest nie eine Zahl oder Art aus einem Anzeigetext des Kerns: Dauer, Restzeiten, Sekunden seit dem Sichern, Lückenzahl und Art der Speicherwarnung kommen getypt aus `Field`. Ganze Sätze des Kerns zeigt sie weiter unverändert an | ein geänderter Satz im Karoo-Repo hätte auf dem iPhone still Falsches gezeigt (Karte 0DB312F9) |
+| 25.12.2026 | Der Kern für das iPhone ist die Linie `brain/testflight-c0be3723` in ekg-karoo, nicht `main` (dort ist `core` umgebaut und hat keine iOS-Ziele) | Änderungen am Kern fürs iPhone setzen auf dieser Linie auf |
 
 ## Oberfläche „Fusion“ (ab Build 2)
 
