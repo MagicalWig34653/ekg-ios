@@ -14,10 +14,12 @@ struct RecordView: View {
                     VStack(spacing: 0) {
                         TopRow { strapKey } trailing: {}
                         display(f)
+                        ViewModeSwitch(cleaned: $model.showLiveCleaned).padding(.top, 14)
                         RecorderBay(paper: model.paper, stamp: model.choice.isExample ? model.choice.name.uppercased() : nil,
-                                    writing: model.stage == .running || model.stage == .asking, torn: model.stage == .stopped)
+                                    writing: model.stage == .running || model.stage == .asking, torn: model.stage == .stopped,
+                                    cleaned: model.showLiveCleaned ? live.cleaned : nil)
                             .frame(minHeight: 188, maxHeight: .infinity)
-                            .padding(.top, 24)
+                            .padding(.top, 12)
                         notes(f)
                     }
                     .frame(minHeight: geo.size.height)
@@ -92,7 +94,9 @@ struct RecordView: View {
     }
 
     private func summary(_ f: Field) -> String {
-        "\(f.gapCount == 0 ? "keine Lücken" : "Lücken \(f.gapText)") · \(f.markerCount) Marker"
+        // "keine Lücken" would contradict the grey stretches of the cleaned view
+        let gaps = f.gapCount > 0 ? "Lücken \(f.gapText) · " : model.showLiveCleaned && live.cleaned != nil ? "" : "keine Lücken · "
+        return "\(gaps)\(f.markerCount) Marker"
     }
 
     // MARK: Notes under the paper
@@ -109,7 +113,14 @@ struct RecordView: View {
                 }
             }
             if let hint = hint(f) { Note(text: hint, color: Palette.warn) }
-            if model.stage == .ready || (hint(f) == nil && f.storageWarning == nil) { Note(text: notMedical) }
+            if model.showLiveCleaned && live.cleaned == nil {
+                Note(text: "Noch kein ruhiges Stück zum Bereinigen (etwa 8 ruhige Schläge). Du siehst Roh.", color: Palette.warn)
+            }
+            if model.showLiveCleaned && live.cleaned != nil {
+                Note(text: "Bereinigt, Punkt: Schlag. Nicht zur Beurteilung geeignet. Kein Medizinprodukt.")
+            } else if model.stage == .ready || (hint(f) == nil && f.storageWarning == nil) {
+                Note(text: notMedical)
+            }
         }
         .frame(minHeight: 50, alignment: .top)
         .padding(.top, 12)

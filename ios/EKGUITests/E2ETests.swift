@@ -489,6 +489,68 @@ final class E2ETests: XCTestCase {
         XCTAssertTrue(app.buttons["Exportieren"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Exportieren"].isHittable && app.buttons["back"].isHittable && app.buttons["more"].isHittable)
         shot("31-large-type-detail")
+        let cleanedKey = app.buttons["Bereinigt"]
+        if !cleanedKey.isHittable { app.swipeUp() }
+        cleanedKey.tap()
+        Thread.sleep(forTimeInterval: 3)
+        shot("40-large-type-cleaned")
+    }
+
+    // MARK: Cleaned view
+
+    /** Sample data with a disturbed stretch now and then: live and afterwards, raw and cleaned. */
+    func testCleanedViewLiveAndSaved() {
+        launch("-reset", "-shake", "-cleanSeconds", "3")
+        app.buttons["Verstanden"].tap()
+        label("displayRight", contains: "Kontakt gut", timeout: 30)
+        app.buttons["Aufzeichnung starten"].tap()
+        app.buttons["Marker setzen"].tap()
+        Thread.sleep(forTimeInterval: 25) // at least one of the disturbed stretches is in the recording
+        shot("32-live-raw")
+        app.buttons["Bereinigt"].tap()
+        values("liveTrace", contains: "Schläge")
+        see("Nicht zur Beurteilung geeignet", contains: true)
+        shot("33-live-cleaned")
+        app.buttons["Roh"].tap()
+        stop()
+
+        app.buttons["recording"].tap()
+        values("recordedTrace", atLeast: 390)
+        shot("34-detail-raw")
+        app.buttons["Bereinigt"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["Wird bereinigt …"].firstMatch.waitForExistence(timeout: 2))
+        shot("35-cleaning")
+        values("recordedTrace", contains: "Schläge", timeout: 30)
+        label("displayRight", contains: "gestört")
+        see("Nicht zur Beurteilung geeignet", contains: true)
+        see("Immer die Rohwerte", contains: true)
+        XCTAssertTrue(app.buttons["next"].isHittable, "the paging keys are behind the export key")
+        shot("36-detail-cleaned")
+        app.buttons["next"].tap()
+        app.buttons["next"].tap()
+        shot("37-detail-cleaned-later")
+        app.buttons["Exportieren"].tap() // the files hold the raw values, the script checks them
+        see("✓ Exportiert", timeout: 30)
+        app.buttons["Roh"].tap()
+        values("recordedTrace", atLeast: 390)
+    }
+
+    /** Nothing but noise: no quiet stretch, so nothing is cleaned and the app says so. */
+    func testCleanedViewWithoutAQuietStretch() {
+        launch("-reset", "-noise", "900")
+        app.buttons["Verstanden"].tap()
+        app.buttons["Aufzeichnung starten"].tap()
+        Thread.sleep(forTimeInterval: 10)
+        app.buttons["Bereinigt"].tap()
+        see("Noch kein ruhiges Stück", contains: true)
+        shot("38-live-no-quiet-stretch")
+        stop()
+        app.buttons["recording"].tap()
+        app.buttons["Bereinigt"].tap()
+        see("lässt sich nicht bereinigen", contains: true, timeout: 30)
+        XCTAssertFalse(app.buttons["Bereinigt"].exists, "a switch that cannot work")
+        XCTAssertTrue(app.buttons["next"].isHittable || !app.buttons["next"].exists, "the paging keys are behind the export key")
+        shot("39-detail-no-quiet-stretch")
     }
 
     // MARK: Helpers
@@ -576,6 +638,14 @@ final class E2ETests: XCTestCase {
         XCTAssertTrue(el.waitForExistence(timeout: 10), "\(id) missing", file: file, line: line)
         let n = Int((el.value as? String ?? "").split(separator: " ").first ?? "") ?? 0
         XCTAssertGreaterThanOrEqual(n, atLeast, "too few values in \(id)", file: file, line: line)
+    }
+
+    private func values(_ id: String, contains: String, timeout: TimeInterval = 10,
+                        file: StaticString = #filePath, line: UInt = #line) {
+        let el = app.descendants(matching: .any)[id].firstMatch
+        let wait = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND value CONTAINS %@", contains), object: el)
+        XCTAssertEqual(XCTWaiter().wait(for: [wait], timeout: timeout), .completed,
+                       "\(id) does not say \"\(contains)\": \(el.value as? String ?? "missing")", file: file, line: line)
     }
 
     /** Screenshot in the look of this run; also proves that the app really is light or dark. */

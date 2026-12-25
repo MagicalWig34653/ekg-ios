@@ -10,6 +10,9 @@ struct PaperContent {
     var gapName = "Lücke"
     /// Printed along the paper: this is not anybody's ECG.
     var stamp: String?
+    /// Cleaned view only: R peaks of the recognised beats and the stretches that cannot be read.
+    var beats: [Int] = []
+    var disturbed: [Range<Int>] = []
 }
 
 /**
@@ -39,8 +42,10 @@ struct PaperView: View {
             let perValue = size.width / slots
             func x(_ index: Double) -> Double { (index - from) * perValue }
             grid(ctx, size, x)
+            for range in content.disturbed { shade(range, ctx, size, x) }
             stamps(ctx, size, x)
             trace(ctx, size, x)
+            dots(ctx, size, x)
             for gap in content.gaps { draw(gap, ctx, size, x) }
             for marker in content.markers { draw(marker, ctx, size, x) }
         }
@@ -84,6 +89,29 @@ struct PaperView: View {
             down = true
         }
         ctx.stroke(path, with: .color(Palette.ink), style: StrokeStyle(lineWidth: small ? 1.3 : 1.7, lineJoin: .round))
+    }
+
+    /// Measured but unreadable: grey, the trace is interrupted.
+    private func shade(_ range: Range<Int>, _ ctx: GraphicsContext, _ size: CGSize, _ x: (Double) -> Double) {
+        let left = max(x(Double(range.lowerBound)), -4), right = min(x(Double(range.upperBound)), size.width + 4)
+        guard right > left else { return }
+        ctx.fill(Path(CGRect(x: left, y: 0, width: right - left, height: size.height)), with: .color(Palette.paperMuted.opacity(0.28)))
+        let text = ctx.resolve(Text("gestört").font(.custom("B612-Regular", fixedSize: 12)).foregroundColor(Palette.ink))
+        let visible = min(right, size.width - 14) // the teeth cover the rest
+        if text.measure(in: size).width + 8 < visible - left {
+            ctx.draw(text, at: CGPoint(x: (left + visible) / 2, y: size.height / 2))
+        }
+    }
+
+    /// One dot on the far side of each recognised R peak.
+    private func dots(_ ctx: GraphicsContext, _ size: CGSize, _ x: (Double) -> Double) {
+        for beat in content.beats where content.values.indices.contains(beat - content.origin) {
+            let value = content.values[beat - content.origin]
+            guard value != missingValue else { continue }
+            let peak = Self.y(value, scale: content.scale, height: size.height, small: small)
+            let y = min(max(peak + (content.scale.inverted ? 10 : -10), 4), size.height - 4)
+            ctx.fill(Path(ellipseIn: CGRect(x: x(Double(beat)) - 3, y: y - 3, width: 6, height: 6)), with: .color(Palette.ink))
+        }
     }
 
     /// Nothing was measured here: blank paper in a dashed frame.
@@ -135,6 +163,15 @@ struct PaperView: View {
     }
 }
 
+extension PaperContent {
+    /// What a screen reader says instead of the trace.
+    var spoken: String {
+        let count = "\(values.filter { $0 != missingValue }.count) Werte"
+        guard stamp?.hasPrefix("BEREINIGT") == true else { return count }
+        return "\(count), bereinigt, \(beats.count) Schläge\(disturbed.isEmpty ? "" : ", mit gestörten Stücken")"
+    }
+}
+
 // MARK: Edges
 
 /** Paper torn off on the right. */
@@ -182,6 +219,7 @@ struct RecorderBay: View {
     let stamp: String?
     let writing: Bool
     let torn: Bool
+    var cleaned: Cleaned?
     @Environment(\.accessibilityReduceMotion) private var calm
 
     private static let window = 5.4 * LivePaper.rate
@@ -192,11 +230,12 @@ struct RecorderBay: View {
             let right = torn ? Double(paper.end) : paper.position(at: timeline.date.timeIntervalSince1970)
             GeometryReader { geo in
                 let paperWidth = geo.size.width - 34, height = geo.size.height - 18
+                let content = content(right)
                 ZStack(alignment: .topLeading) {
-                    strip(right).frame(width: paperWidth, height: height).offset(y: 9)
+                    strip(content, right).frame(width: paperWidth, height: height).offset(y: 9)
                     head(geo.size.height).offset(x: geo.size.width - 40)
                     if !torn {
-                        pen.offset(x: geo.size.width - 50, y: 9 + penHeight(right, paperWidth, height) - 8)
+                        pen.offset(x: geo.size.width - 50, y: 9 + penHeight(content, right, paperWidth, height) - 8)
                     }
                 }
             }
@@ -205,15 +244,20 @@ struct RecorderBay: View {
         .clipped()
         .accessibilityElement()
         .accessibilityLabel("EKG-Kurve, letzte 5 Sekunden")
-        .accessibilityValue("\(paper.values.filter { $0 != missingValue }.count) Werte")
+        .accessibilityValue(content(Double(paper.end)).spoken)
         .accessibilityIdentifier("liveTrace")
     }
 
-    private func strip(_ right: Double) -> some View {
+    private func content(_ right: Double) -> PaperContent {
         var content = PaperContent(values: paper.values, origin: paper.origin, markers: paper.markers, gaps: paper.gaps,
                                    scale: paper.scale, gapName: "kein Signal", stamp: stamp)
+        if let cleaned { content = content.cleaned(cleaned) }
         if paper.silent, Int(right) > paper.end { content.gaps.append(paper.end..<Int(right)) }
-        return PaperView(content: content, from: right - Self.window, slots: Self.window)
+        return content
+    }
+
+    private func strip(_ content: PaperContent, _ right: Double) -> some View {
+        PaperView(content: content, from: right - Self.window, slots: Self.window)
             .overlay(LinearGradient(colors: [.black.opacity(0.2), .clear], startPoint: .leading, endPoint: UnitPoint(x: 0.07, y: 0.5)))
             .clipShape(torn ? AnyShape(TornShape()) : AnyShape(Rectangle()))
             .rotationEffect(.degrees(torn ? -1.1 : 0))
@@ -239,11 +283,11 @@ struct RecorderBay: View {
     }
 
     /// Where the trace is at the tip of the pen; without a signal the pen rests on the base line.
-    private func penHeight(_ right: Double, _ width: Double, _ height: Double) -> Double {
-        let tip = Int(right - Self.window * 16 / width) - paper.origin
-        let rest = PaperView.baseLine(paper.scale, height: height, small: false)
-        guard paper.values.indices.contains(tip), paper.values[tip] != missingValue else { return rest }
-        return min(max(PaperView.y(paper.values[tip], scale: paper.scale, height: height, small: false), 8), height - 8)
+    private func penHeight(_ content: PaperContent, _ right: Double, _ width: Double, _ height: Double) -> Double {
+        let tip = Int(right - Self.window * 16 / width) - content.origin
+        let rest = PaperView.baseLine(content.scale, height: height, small: false)
+        guard content.values.indices.contains(tip), content.values[tip] != missingValue else { return rest }
+        return min(max(PaperView.y(content.values[tip], scale: content.scale, height: height, small: false), 8), height - 8)
     }
 }
 

@@ -17,6 +17,10 @@ struct LivePaper {
     /// Distance kept to the newest value: one packet (73) plus the timer's delay.
     private static let lag = 110.0
     private static let keep = 1300
+    /// Longer memory for the cleaned view: it needs a quiet stretch to learn the beat shape from.
+    private static let keepHistory = 3900
+    private(set) var history: [Int16] = []
+    var historyOrigin: Int { end - history.count }
 
     private(set) var values: [Int16] = []
     private(set) var origin = 0 // index of values[0]
@@ -60,11 +64,14 @@ struct LivePaper {
             let first = max(place(added), end)
             if values.isEmpty { origin = first }
             if first > end {
+                if !history.isEmpty { history += Array(repeating: missingValue, count: min(first - end, Self.keepHistory)) }
                 gaps.append(end..<first)
                 values += Array(repeating: missingValue, count: min(first - end, Self.keep))
                 origin = first - values.count
             }
             values += recent.suffix(added)
+            history += recent.suffix(added)
+            if history.count > Self.keepHistory { history.removeFirst(history.count - Self.keepHistory) }
             if values.count > Self.keep {
                 origin += values.count - Self.keep
                 values.removeFirst(values.count - Self.keep)
@@ -111,6 +118,13 @@ struct PaperScale: Equatable {
     private static let room = 1450.0
 
     init() {}
+
+    /// Same height per millivolt, base line at zero: for the cleaned copy, which has no drift.
+    var aroundZero: PaperScale {
+        var scale = self
+        scale.baseline = 0
+        return scale
+    }
 
     init(values: [Int16], previous: PaperScale? = nil) {
         let real = values.filter { $0 != missingValue }.sorted()

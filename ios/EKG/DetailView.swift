@@ -12,6 +12,9 @@ struct DetailView: View {
     @State private var files: [URL] = []
     @State private var exportError = false
     @State private var confirmDelete = false
+    @State private var showCleaned = false
+    @State private var cleaned: Cleaned?
+    @State private var cannotClean = false
 
     private let window = 6.0
     private var item: RecordingSummary? { model.recordings.first { $0.id == id } }
@@ -34,6 +37,16 @@ struct DetailView: View {
         .background(DeviceBody())
         .toolbar(.hidden, for: .navigationBar)
         .background(SwipeBack())
+        .task(id: showCleaned) {
+            guard showCleaned, cleaned == nil else { return }
+            let result = await model.cleaned(id)
+            guard !Task.isCancelled else { return }
+            cleaned = result
+            if result == nil { // no switch that says one thing over paper that shows another
+                cannotClean = true
+                showCleaned = false
+            }
+        }
         .onAppear {
             contents = model.contents(id)
             files = item.map(model.exportedFiles) ?? []
@@ -84,7 +97,11 @@ struct DetailView: View {
 
     private func display(_ item: RecordingSummary) -> some View {
         let status = Status(item, active: active)
-        let gaps = item.gapSeconds > 0 ? "Lücken \(Format.shared.short(sec: item.gapSeconds))" : "keine Lücken"
+        var gaps = item.gapSeconds > 0 ? "Lücken \(Format.shared.short(sec: item.gapSeconds))" : "keine Lücken"
+        if showCleaned, let cleaned { // "keine Lücken" would contradict the grey stretches
+            let grey = "gestört \(Format.shared.short(sec: cleaned.disturbedSeconds))"
+            gaps = item.gapSeconds > 0 ? "\(grey) · \(gaps)" : grey
+        }
         return DisplayPanel(left: item.date.full, right: item.strap ?? "", big: status.duration, bigLabel: status.spokenDuration) {
             DisplayPair(left: Format.shared.bytes(n: item.sizeBytes),
                         right: item.state == .unreadable ? "nicht lesbar" : "\(gaps) · \(item.markerCount) Marker")
@@ -99,6 +116,13 @@ struct DetailView: View {
             let total = Double(c.sampleCount) / rate
             let slots = Int(window * rate)
             let paper = paper(c, item, slots)
+            if cannotClean {
+                Note(text: "⚠ Kein ruhiges Stück: lässt sich nicht bereinigen.",
+                     color: Palette.warn)
+                    .padding(.top, 14)
+            } else {
+                ViewModeSwitch(cleaned: $showCleaned).padding(.top, 14)
+            }
             PaperStrip {
                 Ends {
                     Text("\(time(start)) – \(time(min(start + window, total)))").font(.paper(16, bold: true, relativeTo: .callout))
@@ -109,9 +133,15 @@ struct DetailView: View {
                 .padding(EdgeInsets(top: 10, leading: 14, bottom: 5, trailing: 24))
                 PaperView(content: paper, from: Double(paper.origin), slots: Double(slots))
                     .frame(height: 198)
+                    .overlay {
+                        if showCleaned && cleaned == nil {
+                            ProgressView("Wird bereinigt …")
+                                .padding(12).background(Palette.paper, in: RoundedRectangle(cornerRadius: 8))
+                        }
+                    }
                     .accessibilityElement()
                     .accessibilityLabel("Aufgezeichnetes EKG")
-                    .accessibilityValue("\(paper.values.filter { $0 != missingValue }.count) Werte")
+                    .accessibilityValue(paper.spoken)
                     .accessibilityIdentifier("recordedTrace")
                     .gesture(DragGesture(minimumDistance: 20).onEnded { g in
                         guard abs(g.translation.width) > abs(g.translation.height) else { return }
@@ -119,14 +149,17 @@ struct DetailView: View {
                     })
                 VStack(alignment: .leading, spacing: 2) {
                     Text(Status(item, active: active).text).accessibilityIdentifier("status")
-                    Text("Raster 0,2 s und 0,1 mV, ungefiltert")
+                    // one line each, so that the paging keys stay where they are
+                    Text(!showCleaned ? "Raster 0,2 s und 0,1 mV, ungefiltert"
+                         : cleaned == nil ? "Noch Roh, wird bereinigt."
+                         : "Punkt: Schlag. Nicht zur Beurteilung geeignet.")
                 }
                 .font(.footnote).foregroundStyle(Palette.paperMuted)
                 .padding(EdgeInsets(top: 6, leading: 14, bottom: 10, trailing: 24))
             }
             .padding(.vertical, 9)
             .background(Well(shape: Rectangle()))
-            .padding(.top, 24)
+            .padding(.top, 10)
             if total > window { paging(total) }
             if !c.markers.isEmpty { markers(c.markers.map { Double($0.sampleIndex) / rate }, total: total) }
         } else {
@@ -142,6 +175,7 @@ struct DetailView: View {
     private func paper(_ c: JournalContents, _ item: RecordingSummary, _ slots: Int) -> PaperContent {
         var paper = c.paper(from: Int(start * Double(c.sampleRateHz)), slots: slots)
         if item.isExample { paper.stamp = item.strap?.uppercased() }
+        if showCleaned, let cleaned { return paper.cleaned(cleaned) }
         return paper
     }
 
@@ -214,7 +248,8 @@ struct DetailView: View {
             } else if item.state != .unreadable {
                 Button { export(item) } label: { MainKeyLabel(title: "Exportieren") { symbol("square.and.arrow.down") } }
                     .accessibilityLabel("Exportieren")
-                explain("Als EDF+ und CSV", "Vier Dateien mit Prüfsumme, zum Teilen und in der Dateien-App.")
+                explain("Als EDF+ und CSV", showCleaned ? "Immer die Rohwerte, nie die bereinigte Ansicht."
+                        : "Vier Dateien mit Prüfsumme, zum Teilen und in der Dateien-App.")
             }
         }
         .buttonStyle(KeyStyle(orange: true, radius: 54))
