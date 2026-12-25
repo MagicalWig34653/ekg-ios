@@ -78,11 +78,12 @@ jobs:
           path: ~/.konan
           key: konan-${{ runner.os }}-${{ hashFiles('build.gradle.kts') }}
       - run: command -v xcodegen || brew install xcodegen
-      # the two flows that pass through the main views; the full set runs on pushes and pull requests
+      # the flows that pass through the main views and leave reports, and the report checks; the full set runs on pushes and pull requests
       - run: >
           tools/ios-e2e.sh
           -only-testing:EKGUITests/E2ETests/testFirstStartRecordListExportDelete
           -only-testing:EKGUITests/E2ETests/testEmptyListAndStrapChoice
+          -only-testing:EKGUITests/E2ETests/testBadContactLowStorageAndUnreadableFile
           -only-testing:EKGUITests/ReportTests
       - if: always()
         uses: actions/upload-artifact@v4

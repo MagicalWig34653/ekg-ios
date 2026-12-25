@@ -45,7 +45,8 @@ private struct Report {
     init(_ input: ReportInput) {
         self.input = input
         total = input.values.count
-        markers = input.markers.sorted()
+        // a marker set while nothing arrived sits right behind the last value
+        markers = input.markers.map { [count = input.values.count] in min($0, max(0, count - 1)) }.sorted()
         var gaps: [Range<Int>] = []
         var from: Int?
         for (i, v) in input.values.enumerated() {
@@ -138,7 +139,7 @@ private struct Report {
         }
         // rounded down: 99.6 % is not all of it
         let usable = total == 0 ? 0 : (total - lost - poorSeconds) * 100 / total
-        let tiles = [("Dauer", time(total)), ("Puls Mittel", mean), ("Puls min / max", span), ("Brauchbares Signal", "\(usable) %"),
+        let tiles = [("Dauer", time(total)), ("Puls Mittel", mean), ("Puls min / max", span), ("Brauchbares Signal", total < 10 * input.rate ? "nicht geprüft" : "\(usable) %"),
                      ("Lücken", lost == 0 ? "keine" : time(lost)), ("Schlechtes Signal", poorSeconds == 0 ? "keins" : time(poorSeconds)),
                      ("Marker", "\(markers.count)")]
         let width = (rightEdge - margin - 6 * 3) / 7

@@ -435,6 +435,7 @@ final class E2ETests: XCTestCase {
         see("Gurt anfeuchten", contains: true)
         label("displayRight", contains: "Kontakt schlecht", timeout: 30)
         shot("26-poor-contact-low-storage")
+        Thread.sleep(forTimeInterval: 12) // long enough for the report to judge the signal
         XCTAssertEqual(haptics().filter { $0 == "poorContact" }.count, 1, "poor before and after the start: one warning")
         XCTAssertEqual(haptics().filter { $0 == "failure" }.count, 1, "low storage warns once")
         app.buttons["Verstanden"].tap()
@@ -462,6 +463,11 @@ final class E2ETests: XCTestCase {
         app.buttons["Endgültig löschen"].tap()
         XCTAssertTrue(broken.waitForNonExistence(timeout: 5))
         XCTAssertEqual(app.buttons.matching(identifier: "recording").count, 1)
+
+        app.buttons["recording"].tap() // its report, with the poor signal marked, is left in the documents for review
+        app.buttons["Exportieren"].tap()
+        see("✓ Exportiert", timeout: 30)
+        app.buttons["back"].tap()
 
         tab("Aufnahme") // with a good signal the warning must be gone, also while recording
         label("displayRight", contains: "Kontakt schlecht", timeout: 30)
