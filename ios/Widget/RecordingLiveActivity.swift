@@ -196,8 +196,7 @@ private struct StatusNote: View {
                     }
                     .foregroundStyle(Ink.amber)
                 }
-            case .stale: Text("App öffnen").foregroundStyle(Ink.muted)
-            case .saved: EmptyView()
+            case .saved, .stale: EmptyView()
             }
         }
         .font(.footnote)
@@ -291,7 +290,7 @@ private struct Keys: View {
                 }
                 .accessibilityLabel(shown.state.asking ? "Stopp bestätigen" : "Stopp")
             case .saved, .stale:
-                Link(destination: Ink.recordings) { Key(title: shown.kind == .saved ? "In der App ansehen" : "Zur App") }
+                Link(destination: Ink.recordings) { Key(title: shown.kind == .saved ? "In der App ansehen" : "App öffnen") }
             }
         }
         .buttonStyle(.plain)
