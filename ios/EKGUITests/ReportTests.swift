@@ -79,6 +79,18 @@ final class ReportTests: XCTestCase {
         XCTAssertFalse(pages.first?.contains("BEISPIELDATEN") == true)
     }
 
+    /** A marker set while the strap was silent sits right behind the last value; it must still be on its strip. */
+    func testMarkerBehindTheLastValueStaysOnTheStrip() {
+        let pages = pages(input(seconds: 30, markers: [30], gap: nil, poor: nil))
+        XCTAssertTrue(pages.last?.contains("Marker 1 bei 0:00:29") == true, pages.last ?? "")
+    }
+
+    /** The contact rule needs 10 s; a shorter recording must not be called fine. */
+    func testTooShortForASignalCheckSaysSo() {
+        let page = pages(input(seconds: 8, markers: [], gap: nil, poor: nil)).first ?? ""
+        XCTAssertTrue(page.contains("nicht geprüft") && !page.contains("100 %"), page)
+    }
+
     /** Not a check: leaves an example report next to the screenshots, for the review. */
     func testWritesTheExample() throws {
         guard let dir = ProcessInfo.processInfo.environment["SHOTS_DIR"] else { return }
