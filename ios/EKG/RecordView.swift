@@ -116,14 +116,21 @@ struct RecordView: View {
         .padding(.top, 12)
     }
 
-    /// Takes the place of every hint about the strap: nothing helps before Bluetooth does.
+    /// Takes the place of every advice about the strap: nothing helps before Bluetooth does. What that means for the
+    /// recording stays: it starts without ECG, or it is losing ECG right now.
     private var blockedReason: String? {
         guard model.stage == .ready || model.stage == .running, let r = model.blocked?.reason else { return nil }
         return "\(r.title) \(r.advice)"
     }
 
+    private func blockedHint(_ f: Field, _ reason: String) -> String {
+        if model.stage == .ready { return "\(reason) Startest du schon jetzt, beginnt das EKG erst mit dem Gurt." }
+        let silent = f.kind == .strapLost ? "\(f.headline) " : ""
+        return "\(silent)In dieser Zeit geht EKG verloren, der Gurt speichert nichts.\n\(reason)"
+    }
+
     private func hint(_ f: Field) -> String? {
-        if let blockedReason { return blockedReason }
+        if let blockedReason { return blockedHint(f, blockedReason) }
         switch model.stage {
         case .ready:
             if model.choice.isExample { return "Nachgespieltes Signal, kein EKG von dir. Für dein eigenes EKG tippe oben links auf „Gurt wählen“." }
