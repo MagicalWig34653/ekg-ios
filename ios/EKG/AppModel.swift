@@ -333,7 +333,9 @@ final class AppModel: ObservableObject {
                 listStale = false
                 let store = engine.store
                 let repair = leftovers
+                let delay = debug.readSeconds
                 let list = await Task.detached(priority: .userInitiated) {
+                    if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
                     if !repair.isEmpty { _ = try? store.recover(ids: repair) }
                     return store.list()
                 }.value
@@ -346,7 +348,11 @@ final class AppModel: ObservableObject {
 
     func contents(_ id: String) async -> JournalContents? {
         let file = journal(id)
-        return await Task.detached(priority: .userInitiated) { try? JournalReader.shared.read(file: file) }.value
+        let delay = debug.readSeconds
+        return await Task.detached(priority: .userInitiated) {
+            if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
+            return try? JournalReader.shared.read(file: file)
+        }.value
     }
 
     /// The 6 s around the first marker, or the first 6 s; read off the main thread and kept until the file grows.

@@ -279,6 +279,29 @@ struct TextStrip<Content: View>: View {
     }
 }
 
+/** Placeholder in the shape of the strip that is still being read: headline, empty paper, one line below. */
+struct LoadingStrip: View {
+    /// nil: the headline is a placeholder too.
+    var title: String?
+    var height: Double = 58
+    var small = true
+
+    var body: some View {
+        PaperStrip {
+            Text(title ?? "00.00.0000, 00:00")
+                .font(.paper(16, bold: true, relativeTo: .callout))
+                .redacted(reason: title == nil ? .placeholder : [])
+                .padding(EdgeInsets(top: 10, leading: 14, bottom: 3, trailing: 24))
+            PaperView(content: PaperContent(), from: 0, slots: 6 * LivePaper.rate, small: small)
+                .frame(height: height)
+            Text("noch nicht exportiert")
+                .font(.footnote).foregroundStyle(Palette.paperMuted)
+                .redacted(reason: .placeholder)
+                .padding(EdgeInsets(top: 4, leading: 14, bottom: 10, trailing: 24))
+        }
+    }
+}
+
 /** Strips that can be opened slide a little when touched. */
 struct StripButtonStyle: ButtonStyle {
     @Environment(\.accessibilityReduceMotion) private var calm

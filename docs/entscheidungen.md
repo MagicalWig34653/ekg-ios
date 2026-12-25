@@ -12,6 +12,7 @@ Entscheidungen zu Dateiformat, Ablauf und Kern stehen in `karoo/docs/entscheidun
 | 23.12.2026 | Neu verbinden: iOS hält den Verbindungsversuch ohne Zeitlimit offen, die App bricht ihn nie ab | mit ausgeschaltetem Bildschirm schläft die App, nur ein offener Versuch weckt sie wieder |
 | 23.12.2026 | Ohne laufende Aufzeichnung gibt die App den Gurt im Hintergrund frei (EKG stoppen, trennen) und verbindet beim Öffnen neu | sonst bleibt der H10 an, bis die Batterie leer ist (Polar, Known Issues) |
 | 25.12.2026 | Aufzeichnungen werden neben dem Hauptfaden gelesen (Liste, Rettung beim Start, geöffnete Aufzeichnung); solange nichts da ist, sagt die App „werden gelesen“ statt „keine“. Der Kern merkt sich die Zusammenfassung je Datei | mit 30 Aufnahmen zu 2 h stand die App beim Start und nach Tasten (Karte 94CDDBDB) |
+| 25.12.2026 | Ladezustand sind Platzhalter in Form der Streifen (leeres Papier), überall „wird geladen“. CI baut den Kern für die iPhone-Jobs als Release; der Test mit 30 langen Aufzeichnungen erlaubt höchstens 350 ms Blockade des Hauptfadens | Abnahme 94CDDBDB; gemessen wird, was ausgeliefert wird |
 | 24.12.2026 | Review-Bilder: ein von Hand gestarteter CI-Lauf (`workflow_dispatch`) macht nur den Job `pictures` (zwei Abläufe, hell und dunkel, Artefakt 3 Tage) statt der langen iPhone-Tests; die Kern-Tests laufen mit. Das Ereignis gehört zur Nebenläufigkeitsgruppe | Bilder ohne Simulator am Mac, nach dem Muster von todo-apple; ein Lauf von Hand darf den Lauf zum Push nicht abbrechen |
 
 ## Oberfläche „Fusion“ (ab Build 2)

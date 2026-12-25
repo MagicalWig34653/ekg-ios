@@ -32,10 +32,14 @@ struct ListView: View {
     private var loading: Bool { model.recordings.isEmpty && model.readingList }
 
     private var reading: some View {
-        TextStrip(title: "Aufzeichnungen werden gelesen …") {
-            ProgressView().tint(Palette.orange).frame(maxWidth: .infinity)
+        VStack(spacing: 12) {
+            LoadingStrip(title: "Aufzeichnungen werden geladen …")
+            LoadingStrip().rotationEffect(.degrees(-0.6))
+            LoadingStrip()
         }
-        .accessibilityIdentifier("readingList")
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Aufzeichnungen werden geladen")
+        .accessibilityIdentifier("loadingList")
     }
 
     private var display: some View {
@@ -43,7 +47,7 @@ struct ListView: View {
         let bytes = model.recordings.reduce(Int64(0)) { $0 + $1.sizeBytes }
         return DisplayPanel(left: "Aufzeichnungen", right: n == 0 ? "" : Format.shared.bytes(n: bytes),
                             big: loading ? "--" : String(format: "%02d", n),
-                            bigLabel: loading ? "Aufzeichnungen werden gelesen" : "\(n) \(n == 1 ? "Aufzeichnung" : "Aufzeichnungen")") {
+                            bigLabel: loading ? "Aufzeichnungen werden geladen" : "\(n) \(n == 1 ? "Aufzeichnung" : "Aufzeichnungen")") {
             DisplayPair(left: loading ? "einen Moment" : n == 0 ? "noch keine" : "letzte", right: model.recordings.first.map { Status($0).duration } ?? "")
         }
     }

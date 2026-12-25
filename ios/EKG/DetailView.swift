@@ -132,10 +132,11 @@ struct DetailView: View {
             if total > window { paging(total) }
             if !c.markers.isEmpty { markers(c.markers.map { Double($0.sampleIndex) / rate }, total: total) }
         } else if !loaded {
-            TextStrip(title: "EKG wird geladen …") {
-                ProgressView().tint(Palette.orange).frame(maxWidth: .infinity)
-            }
-            .padding(.vertical, 9)
+            LoadingStrip(title: "EKG wird geladen …", height: 198, small: false)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("EKG wird geladen")
+                .accessibilityIdentifier("loadingTrace")
+                .padding(.vertical, 9)
             .background(Well(shape: Rectangle()))
             .padding(.top, 24)
         } else {
