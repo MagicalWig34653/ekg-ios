@@ -35,6 +35,8 @@ if DATA=$(xcrun simctl get_app_container "$UDID" de.linolaske.ekg data 2>/dev/nu
     base="${sums%.sha256}"
     (cd "$DATA/Documents" && shasum -a 256 -c "$sums") || status=1
     [ "$(head -c 8 "$base.edf")" = "0       " ] || { echo "not an EDF file: $base.edf"; status=1; }
+    [ "$(head -c 4 "$base.pdf")" = "%PDF" ] || { echo "no PDF report: $base.pdf"; status=1; }
+    cp "$base.pdf" "${EKG_SHOTS_DIR:-$ROOT/ios/build/shots}/" 2>/dev/null || true # for review, next to the pictures
     echo "$(basename "$base"): $(($(wc -l < "$base.csv") - 1)) samples, $(grep -c '^marker,' "$base.ereignisse.csv") markers"
     n=$((n + 1))
   done

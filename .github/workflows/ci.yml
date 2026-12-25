@@ -83,6 +83,7 @@ jobs:
           tools/ios-e2e.sh
           -only-testing:EKGUITests/E2ETests/testFirstStartRecordListExportDelete
           -only-testing:EKGUITests/E2ETests/testEmptyListAndStrapChoice
+          -only-testing:EKGUITests/ReportTests
       - if: always()
         uses: actions/upload-artifact@v4
         with:

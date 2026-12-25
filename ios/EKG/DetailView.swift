@@ -1,4 +1,5 @@
 import EkgCore
+import QuickLook
 import SwiftUI
 
 /** One recording: the strip in 6 s windows, markers to jump to, export; deleting is in the menu. */
@@ -12,6 +13,7 @@ struct DetailView: View {
     @State private var files: [URL] = []
     @State private var exportError = false
     @State private var confirmDelete = false
+    @State private var viewing: URL?
 
     private let window = 6.0
     private var item: RecordingSummary? { model.recordings.first { $0.id == id } }
@@ -34,6 +36,7 @@ struct DetailView: View {
         .background(DeviceBody())
         .toolbar(.hidden, for: .navigationBar)
         .background(SwipeBack())
+        .quickLookPreview($viewing)
         .onAppear {
             contents = model.contents(id)
             files = item.map(model.exportedFiles) ?? []
@@ -206,7 +209,7 @@ struct DetailView: View {
             } else if !files.isEmpty {
                 ShareLink(items: files) { MainKeyLabel(title: "Teilen") { symbol("square.and.arrow.up") } }
                     .accessibilityLabel("Teilen")
-                explain("✓ Exportiert", "\(files.count) Dateien mit Prüfsumme, auch in der Dateien-App unter „Auf meinem iPhone › EKG“.")
+                explain("✓ Exportiert", "PDF, Messwerte und Prüfsumme, auch in der Dateien-App unter „Auf meinem iPhone › EKG“.")
             } else if exportError {
                 Button { export(item) } label: { MainKeyLabel(title: "Nochmal") { symbol("arrow.clockwise") } }
                     .accessibilityLabel("Noch einmal versuchen")
@@ -214,7 +217,7 @@ struct DetailView: View {
             } else if item.state != .unreadable {
                 Button { export(item) } label: { MainKeyLabel(title: "Exportieren") { symbol("square.and.arrow.down") } }
                     .accessibilityLabel("Exportieren")
-                explain("Als EDF+ und CSV", "Vier Dateien mit Prüfsumme, zum Teilen und in der Dateien-App.")
+                explain("Als PDF, EDF+ und CSV", "PDF mit Puls und deinen Markern, dazu die Messwerte. Zum Teilen und in der Dateien-App.")
             }
         }
         .buttonStyle(KeyStyle(orange: true, radius: 54))
@@ -241,16 +244,35 @@ struct DetailView: View {
     private var exported: some View {
         TextStrip(title: "Exportierte Dateien") {
             ForEach(files, id: \.self) { url in
-                VStack(alignment: .leading, spacing: 1) {
-                    // wrap only before the extension, not in the middle of "ereignisse"
-                    Text(url.lastPathComponent.replacingFirst(".", with: "\u{200B}."))
-                    Text(size(url)).font(.footnote).foregroundStyle(Palette.paperMuted)
+                if url.pathExtension == "pdf" {
+                    Button { viewing = url } label: {
+                        HStack(spacing: 8) {
+                            file(url)
+                            Spacer(minLength: 0)
+                            Text("Ansehen").font(.subheadline.bold())
+                            Image(systemName: "chevron.right")
+                        }
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("viewReport")
+                } else {
+                    file(url)
                 }
             }
         }
         .padding(.vertical, 9)
         .background(Well(shape: Rectangle()))
         .padding(.top, 16)
+    }
+
+    private func file(_ url: URL) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            // wrap only before the extension, not in the middle of "ereignisse"
+            Text(url.lastPathComponent.replacingFirst(".", with: "\u{200B}."))
+            Text(size(url)).font(.footnote).foregroundStyle(Palette.paperMuted)
+        }
     }
 
     private func size(_ url: URL) -> String {

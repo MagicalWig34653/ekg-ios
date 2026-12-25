@@ -79,7 +79,7 @@ final class E2ETests: XCTestCase {
         app.buttons["Exportieren"].tap()
         see("✓ Exportiert", timeout: 30)
         gone("Export läuft")
-        for end in [".edf", ".csv", ".ereignisse.csv", ".sha256"] { // the app only wraps before the extension
+        for end in [".pdf", ".edf", ".csv", ".ereignisse.csv", ".sha256"] { // the app only wraps before the extension
             let name = "_Beispiel\u{200B}" + end
             XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label ENDSWITH %@", name)).firstMatch.exists, "\(end) missing")
         }
@@ -88,6 +88,15 @@ final class E2ETests: XCTestCase {
         trace.swipeUp()
         XCTAssertLessThan(trace.frame.minY, top - 50, "the page does not scroll")
         shot("08-exported")
+
+        let view = app.buttons["viewReport"]
+        for _ in 1...3 where !view.isHittable { app.swipeUp() }
+        view.tap() // the report opens in the system's preview, which can share it alone
+        let done = app.buttons.matching(NSPredicate(format: "label ==[c] 'Done' OR label ==[c] 'Close' OR identifier == 'QLOverlayDoneButtonAccessibilityIdentifier'")).firstMatch
+        XCTAssertTrue(done.waitForExistence(timeout: 15), "the preview does not open:\n\(app.debugDescription)")
+        Thread.sleep(forTimeInterval: 3) // the first page is rendered
+        shot("40-report", checkLook: false)
+        done.tap()
 
         // the finished export must still be shareable after leaving the recording and opening it again;
         // back works with a swipe from the edge as well as with the key
@@ -570,12 +579,12 @@ final class E2ETests: XCTestCase {
     }
 
     /** Screenshot in the look of this run; also proves that the app really is light or dark. */
-    private func shot(_ name: String, _ picture: UIImage? = nil) {
+    private func shot(_ name: String, _ picture: UIImage? = nil, checkLook: Bool = true) {
         guard let dir = ProcessInfo.processInfo.environment["SHOTS_DIR"] else { return }
         let url = URL(fileURLWithPath: dir).appendingPathComponent(look)
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         let image = picture ?? XCUIScreen.main.screenshot().image
-        XCTAssertEqual(isDark(image), look == "dark", "\(name): image is not \(look)")
+        if checkLook { XCTAssertEqual(isDark(image), look == "dark", "\(name): image is not \(look)") } // a page is white
         XCTAssertNoThrow(try image.pngData()?.write(to: url.appendingPathComponent("\(name).png")))
     }
 

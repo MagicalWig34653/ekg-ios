@@ -18,6 +18,21 @@ final class ReportTests: XCTestCase {
                            markers: markers.map { $0 * rate }, poor: poor.map { [$0.lowerBound * rate..<$0.upperBound * rate] } ?? [])
     }
 
+    /** Invented beats that look like a curve, faster in the middle; gaps stay, the poor part is noise. */
+    private func inventedTrace(like values: [Int16]) -> [Int16] {
+        var phase = 0.0
+        var noise = SystemRandomNumberGenerator()
+        return values.indices.map { i in
+            let t = Double(i) / Double(Self.rate)
+            let bpm = 68 + 42 * pow(sin(.pi * t / 600), 2) + 3 * sin(t / 7)
+            phase = (phase + bpm / 60 / Double(Self.rate)).truncatingRemainder(dividingBy: 1)
+            func wave(_ at: Double, _ width: Double, _ height: Double) -> Double { height * exp(-pow((phase - at) / width, 2)) }
+            let beat = wave(0.12, 0.025, 110) - wave(0.235, 0.009, 120) + wave(0.26, 0.011, 1150) - wave(0.29, 0.011, 260) + wave(0.55, 0.06, 260)
+            let disturbed = (480..<510).contains(Int(t)) ? Double.random(in: -600...600, using: &noise) : Double.random(in: -12...12, using: &noise)
+            return values[i] == ReportInput.missing ? ReportInput.missing : Int16(beat + disturbed)
+        }
+    }
+
     private func pages(_ input: ReportInput, file: StaticString = #filePath, line: UInt = #line) -> [String] {
         guard let pdf = PDFDocument(data: reportPDF(input)) else {
             XCTFail("not a PDF", file: file, line: line)
@@ -69,7 +84,8 @@ final class ReportTests: XCTestCase {
         guard let dir = ProcessInfo.processInfo.environment["SHOTS_DIR"] else { return }
         let url = URL(fileURLWithPath: dir)
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-        try reportPDF(input(seconds: 600, markers: [130, 410], gap: 250..<290, poor: 480..<510))
-            .write(to: url.appendingPathComponent("report-example.pdf"))
+        var example = input(seconds: 600, markers: [130, 410], gap: 250..<290, poor: 480..<510)
+        example.values = inventedTrace(like: example.values)
+        try reportPDF(example).write(to: url.appendingPathComponent("report-example.pdf"))
     }
 }
