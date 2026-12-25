@@ -304,6 +304,7 @@ private struct Report {
             let start = x(part.lowerBound), end = x(part.upperBound)
             hatch(g, rect(start, top, end - start, 5))
             line(start, top + 5, end, top + 5, poorLine, 1)
+            fill(rect(start + 0.3, top + 5.5, 31, 4.2), .white) // readable over a noisy trace
             text("schlechtes Signal", start + 1, top + 5.8, 8, bold: true, color: poorLine)
         }
         for (n, at) in markers.enumerated() where range.contains(at) {
