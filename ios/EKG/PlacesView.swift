@@ -1,3 +1,4 @@
+import EkgCore
 import SwiftUI
 
 /** What the screen shows about a whole recording, prepared once: a long one has hundreds of thousands of values. */

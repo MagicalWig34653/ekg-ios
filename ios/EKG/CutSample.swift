@@ -5,7 +5,7 @@ import EkgCore
  * UI tests only: the sample recording with 0.3 s cut out between two beats in every round, so that one beat is early and
  * the app has a place to find. The core test `ReviewSpotsTest` holds the same cut.
  */
-final class CutSample: SampleSource {
+final class CutSample: NSObject, SampleSource {
     private let source = MitBihSource()
     private let cut: Range<Int64> = 1450..<1490
     private(set) var position: Int64 = 0
