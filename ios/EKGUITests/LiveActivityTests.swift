@@ -67,6 +67,9 @@ extension E2ETests {
         let notification = springboard.descendants(matching: .any)
             .matching(NSPredicate(format: "label CONTAINS %@", "Seit 30 s kein Signal")).firstMatch
         if !notification.waitForExistence(timeout: 90) {
+            springboard.swipeUp() // iOS may have put it into the list behind the lock screen
+        }
+        if !notification.waitForExistence(timeout: 5) {
             print(springboard.debugDescription)
             systemShot("99-notification-missing")
             XCTFail("no notification about the lost strap")

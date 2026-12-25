@@ -145,7 +145,18 @@ private struct StatusLabel: View {
             } else {
                 Dot(shown: shown)
             }
-            Text(title).foregroundStyle(tint)
+            Group {
+                if mark {
+                    Text(title)
+                } else {
+                    // the island's corner next to the camera is narrow: a shorter word there, never a cut one
+                    ViewThatFits(in: .horizontal) {
+                        Text(title)
+                        Text(short).accessibilityLabel(title)
+                    }
+                }
+            }
+            .foregroundStyle(tint)
             if shown.example && shown.kind != .lost { Text("Beispiel").font(.caption).foregroundStyle(Ink.muted) }
         }
         .font(.subheadline.weight(.semibold))
@@ -161,6 +172,14 @@ private struct StatusLabel: View {
         case .lost: "Gurt verloren"
         case .saved: "Gespeichert"
         case .stale: "Stand unbekannt"
+        }
+    }
+
+    private var short: String {
+        switch shown.kind {
+        case .running: "Läuft"
+        case .stale: "Unbekannt"
+        case .lost, .saved: title
         }
     }
 
