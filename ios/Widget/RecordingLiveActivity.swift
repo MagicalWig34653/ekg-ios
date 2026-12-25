@@ -157,7 +157,7 @@ private struct StatusLabel: View {
                 }
             }
             .foregroundStyle(tint)
-            if shown.example && shown.kind != .lost { Text("Beispiel").font(.caption).foregroundStyle(Ink.muted) }
+            if shown.example && (mark || shown.kind != .lost) { Text("Beispiel").font(.caption).foregroundStyle(Ink.muted) }
         }
         .font(.subheadline.weight(.semibold))
         .lineLimit(1)

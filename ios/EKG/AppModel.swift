@@ -79,6 +79,9 @@ final class AppModel: ObservableObject {
 
     var recording: Bool { field.map { $0.kind != .off } ?? false }
     var activeId: String? { engine.activeId }
+    /// The core keeps a stopped recording open for 5 minutes ("Weiter aufzeichnen"); for list and detail it is saved.
+    var runningId: String? { stage == .running || stage == .asking ? activeId : nil }
+    var stoppedId: String? { stage == .stopped ? activeId : nil }
 
     enum Stage { case ready, running, asking, stopped }
 
@@ -364,6 +367,15 @@ final class AppModel: ObservableObject {
         tab = .list
     }
 
+    /** Whoever exports or deletes a stopped recording is done with it: close it first. */
+    private func close(_ id: String) {
+        guard id == stoppedId else { return }
+        engine.finish()
+        newPaper()
+        tick()
+        refreshList()
+    }
+
     func marker() {
         if engine.marker(source: .fieldTap) {
             Haptics.app.signal(.marker)
@@ -419,6 +431,7 @@ final class AppModel: ObservableObject {
 
     /** EDF+, CSV, events and checksum into the app's folder (Files › On My iPhone › EKG). */
     func export(_ item: RecordingSummary) async -> Result<[URL], Error> {
+        close(item.id)
         let name = exportName(item)
         let source = journal(item.id)
         let out = PlatformFile(path: debug.exportFails ? recordingsDir.appendingPathComponent("\(item.id).journal").path : exportDir.path)
@@ -438,6 +451,7 @@ final class AppModel: ObservableObject {
     }
 
     func delete(_ id: String) {
+        close(id)
         do {
             try engine.store.delete(id: id, confirmed: true)
             Haptics.app.signal(.deleted)

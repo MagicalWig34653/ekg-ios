@@ -59,7 +59,7 @@ private struct RecordingStrip: View {
     @State private var falling = false
 
     var body: some View {
-        let status = Status(item, active: item.id == model.activeId)
+        let status = Status(item, active: item.id == model.runningId)
         PaperStrip {
             Ends {
                 Text(item.id == model.justFinished ? "Gerade eben" : item.date.short).font(.paper(16, bold: true, relativeTo: .callout))

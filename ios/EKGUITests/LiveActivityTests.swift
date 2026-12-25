@@ -111,6 +111,60 @@ extension E2ETests {
         stop()
     }
 
+    /**
+     * After a stop: the list and the recording do not claim that it runs, "Gespeichert" leaves the lock screen as soon as
+     * something records again, and exporting closes the stopped recording. Only the first stop comes from the lock screen:
+     * after some minutes there the simulator's SpringBoard takes two minutes per tap, longer than "Sicher?" waits.
+     */
+    func testSavedDisplayMakesWayAndTheListDoesNotClaimItRuns() {
+        launch("-reset")
+        app.buttons["Verstanden"].tap()
+        app.buttons["Aufzeichnung starten"].tap()
+        label("displayRight", contains: "Kontakt gut", timeout: 30)
+
+        lock()
+        onLockScreen("Aufzeichnung läuft")
+        stopOnLockScreen()
+        lockText("In der App ansehen").tap()
+        let row = app.buttons["recording"]
+        XCTAssertTrue(row.waitForExistence(timeout: 30), "the link does not lead to the list")
+        Thread.sleep(forTimeInterval: 3) // a tap while the app is still sliding in is swallowed
+        XCTAssertFalse(row.label.contains("läuft gerade"), row.label)
+        shot("50-list-after-link")
+        row.tap()
+        XCTAssertTrue(app.buttons["Exportieren"].waitForExistence(timeout: 5), "a stopped recording is offered as running")
+        XCTAssertFalse(app.staticTexts["status"].label.contains("läuft"), app.staticTexts["status"].label)
+        shot("51-detail-after-link")
+        app.buttons["back"].tap()
+
+        app.tabBars.buttons["Aufnahme"].tap()
+        app.buttons["Weiter aufzeichnen"].tap()
+        XCTAssertTrue(app.buttons["Stopp"].waitForExistence(timeout: 5))
+        expectOnlyTheRunningDisplay(shot: "52-lock-after-resume")
+
+        app.buttons["Stopp"].tap()
+        app.buttons["Stopp bestätigen"].tap() // "Gespeichert" again, the recording still open
+        app.tabBars.buttons["Aufzeichnungen"].tap()
+        row.tap()
+        app.buttons["Exportieren"].tap()
+        see("✓ Exportiert", timeout: 30)
+        app.buttons["back"].tap()
+        app.tabBars.buttons["Aufnahme"].tap()
+        app.buttons["Aufzeichnung starten"].tap() // exporting has closed the stopped one
+        expectOnlyTheRunningDisplay(shot: "53-lock-new-after-saved")
+        stop()
+    }
+
+    private func expectOnlyTheRunningDisplay(shot name: String) {
+        lock()
+        onLockScreen("Aufzeichnung läuft")
+        XCTAssertTrue(lockText("Gespeichert").waitForNonExistence(timeout: 30), "\"Gespeichert\" lies over the running recording")
+        systemShot(name)
+        unlock()
+        app.activate()
+        Thread.sleep(forTimeInterval: 3)
+    }
+
     /** iOS refuses or ends the display: the recording goes on. */
     func testRecordingGoesOnWithoutTheDisplay() {
         for flags in [["-activityRefused"], ["-activityEndsAfter", "3"]] {

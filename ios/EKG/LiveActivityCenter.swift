@@ -21,10 +21,7 @@ final class LiveActivityCenter {
     init(refused: Bool = false, endsAfter: Double? = nil) {
         self.refused = refused
         self.endsAfter = endsAfter
-        // a new process has no recording: whatever is still shown is left over from one that was killed
-        for old in Activity<RecordingAttributes>.activities {
-            Task { await old.end(nil, dismissalPolicy: .immediate) }
-        }
+        dismissAll() // a new process has no recording: whatever is still shown is left over from one that was killed
         strapBack()
     }
 
@@ -49,6 +46,7 @@ final class LiveActivityCenter {
     private func request(_ state: State, example: Bool) {
         guard !requested else { return }
         requested = true
+        dismissAll() // "Gespeichert" stays for a quarter of an hour, but never over what records now
         pacing = ActivityPacing()
         _ = pacing.take(state, at: Date())
         guard !refused else { return }
@@ -58,6 +56,12 @@ final class LiveActivityCenter {
                 try? await Task.sleep(for: .seconds(endsAfter))
                 await activity.end(nil, dismissalPolicy: .immediate)
             }
+        }
+    }
+
+    private func dismissAll() {
+        for old in Activity<RecordingAttributes>.activities {
+            Task { await old.end(nil, dismissalPolicy: .immediate) }
         }
     }
 
