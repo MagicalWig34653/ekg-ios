@@ -45,7 +45,6 @@ final class AppModel: ObservableObject {
     @Published private(set) var justFinished: String?
     /// The strip of [justFinished] has already fallen into the tray.
     var dropped = false
-    @Published private(set) var markerCount = 0
     @Published var error: String? { didSet { if error != nil { Haptics.app.signal(.failure) } } }
 
     let live = LiveValues()
@@ -221,14 +220,15 @@ final class AppModel: ObservableObject {
 
     private var shownOutside: RecordingAttributes.ContentState? {
         let start = Date(timeIntervalSince1970: Double(startedAt) / 1000)
+        let markers = Int(field?.markerCount ?? 0)
         switch stage {
         case .ready: return nil
-        case .stopped: return .init(status: .saved, start: start, saved: clock, markers: markerCount)
+        case .stopped: return .init(status: .saved, start: start, saved: clock, markers: markers)
         case .running, .asking:
             return .init(status: lostSince == nil ? .running : .lost, start: start, lostSince: lostSince,
                          contact: contact == .good ? .good : contact == .poor ? .poor : contact == .checking ? .checking : nil,
                          pulse: pulse, showsPulse: UserDefaults.standard.object(forKey: "lockScreenPulse") as? Bool ?? true,
-                         markers: markerCount, asking: stage == .asking)
+                         markers: markers, asking: stage == .asking)
         }
     }
 
@@ -326,7 +326,6 @@ final class AppModel: ObservableObject {
             Haptics.app.signal(.recordingStarted)
             if !debug.noPermissionPrompt { LiveActivityCenter.askToNotify() }
             startedAt = AppModel.now()
-            markerCount = 0
             justFinished = nil
             newPaper()
         } catch {
@@ -368,8 +367,7 @@ final class AppModel: ObservableObject {
     func marker() {
         if engine.marker(source: .fieldTap) {
             Haptics.app.signal(.marker)
-            markerCount += 1
-            paper.mark(markerCount)
+            paper.mark(Int(engine.field().markerCount))
         }
         tick()
     }
