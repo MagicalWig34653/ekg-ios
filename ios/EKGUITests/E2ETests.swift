@@ -389,6 +389,54 @@ final class E2ETests: XCTestCase {
         shot("23-research-ecg")
     }
 
+    /// A chosen H10 while Bluetooth is off or not allowed: the recorder names the reason, not "looking for the strap".
+    func testRecorderSaysWhyTheStrapCannotBeReached() {
+        let strap = ["-strap", "11111111-2222-3333-4444-555555555555"] // a chosen H10, as saved by the strap choice
+        launch("-reset")
+        app.buttons["Verstanden"].tap()
+        app.terminate()
+
+        for (state, status, title, advice, name) in [
+            ("off", "Bluetooth ist aus", "Bluetooth ist aus.",
+             "Schalte Bluetooth im Kontrollzentrum oder in den Einstellungen ein.", "40-recorder-bluetooth-off"),
+            ("denied", "Bluetooth nicht erlaubt", "Die App darf Bluetooth nicht nutzen.",
+             "Erlaube Bluetooth für „EKG“ in den Einstellungen.", "42-recorder-bluetooth-denied")] {
+            launch(arguments: strap + ["-bt", state])
+            XCTAssertTrue(app.buttons["strapKey"].waitForExistence(timeout: 10))
+            Thread.sleep(forTimeInterval: 2)
+            shot(name)
+            let settings = app.buttons["Einstellungen öffnen"]
+            let blocked = { (stage: String) in
+                self.label("displayLeft", contains: stage)
+                self.see(title, contains: true)
+                self.see(advice, contains: true)
+                self.gone("Gurt anlegen")
+                self.gone("Versuch")
+                XCTAssertEqual(settings.exists && settings.isHittable, state == "denied", "settings key")
+            }
+            blocked(status)
+
+            app.buttons["Aufzeichnung starten"].tap()
+            Thread.sleep(forTimeInterval: 8) // longer than the core waits before it counts reconnect attempts
+            blocked("Aufzeichnung läuft")
+            XCTAssertTrue(app.buttons["Stopp"].isHittable && app.buttons["Marker setzen"].isHittable)
+            shot(name.replacingOccurrences(of: "recorder", with: "recording"))
+
+            app.buttons["strapKey"].tap()
+            see("nicht verbunden")
+            XCTAssertFalse(app.staticTexts["wird gesucht"].exists)
+            app.buttons["Schließen"].tap()
+
+            if state == "denied" {
+                settings.tap()
+                XCTAssertTrue(app.wait(for: .runningBackground, timeout: 15) || app.state != .runningForeground, "no Settings")
+                app.activate()
+            }
+            stop()
+            app.terminate()
+        }
+    }
+
     // MARK: Less common states
 
     func testBadContactLowStorageAndUnreadableFile() {
@@ -465,6 +513,10 @@ final class E2ETests: XCTestCase {
     // MARK: Helpers
 
     private func launch(_ args: String...) {
+        launch(arguments: args)
+    }
+
+    private func launch(arguments args: [String]) {
         app = XCUIApplication()
         app.launchArguments = args + ["-look", look]
         app.launch()
