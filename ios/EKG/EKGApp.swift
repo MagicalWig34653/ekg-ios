@@ -65,6 +65,8 @@ struct NoticeView: View {
                     Text("Diese App zeichnet das EKG deines Brustgurts auf. Sie stellt keine Diagnose und ersetzt keine ärztliche Untersuchung.")
                     Text("Bei Beschwerden (Brustschmerz, Atemnot, Schwindel, Herzstolpern) aufhören und zum Arzt, im Notfall 112.").bold()
                     Text("Die Daten bleiben auf diesem iPhone, bis du sie selbst exportierst oder löschst.")
+                    // said before iOS asks for the permission at the first recording
+                    Text("Fällt der Gurt beim Aufzeichnen länger als 30 s aus, meldet sich die App mit einer Mitteilung.")
                 }
             }
         }
