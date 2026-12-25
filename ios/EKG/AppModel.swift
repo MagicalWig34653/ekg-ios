@@ -51,7 +51,6 @@ final class AppModel: ObservableObject {
     @Published private(set) var justFinished: String?
     /// The strip of [justFinished] has already fallen into the tray.
     var dropped = false
-    @Published private(set) var markerCount = 0
     @Published var error: String? { didSet { if error != nil { Haptics.app.signal(.failure) } } }
 
     let live = LiveValues()
@@ -276,7 +275,6 @@ final class AppModel: ObservableObject {
             try engine.startManual()
             Haptics.app.signal(.recordingStarted)
             startedAt = AppModel.now()
-            markerCount = 0
             justFinished = nil
             newPaper()
         } catch {
@@ -318,8 +316,7 @@ final class AppModel: ObservableObject {
     func marker() {
         if engine.marker(source: .fieldTap) {
             Haptics.app.signal(.marker)
-            markerCount += 1
-            paper.mark(markerCount)
+            paper.mark(Int(engine.field().markerCount))
         }
         tick()
     }
