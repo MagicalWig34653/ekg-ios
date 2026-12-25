@@ -85,6 +85,7 @@ jobs:
           -only-testing:EKGUITests/E2ETests/testEmptyListAndStrapChoice
           -only-testing:EKGUITests/E2ETests/testBadContactLowStorageAndUnreadableFile
           -only-testing:EKGUITests/E2ETests/testLargestTypeSizeKeepsEverythingReachable
+          -only-testing:EKGUITests/E2ETests/testPlacesAreListedShownOnTheCurveAndInTheReport
           -only-testing:EKGUITests/ReportTests
       - if: always()
         uses: actions/upload-artifact@v4
