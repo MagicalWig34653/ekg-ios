@@ -408,7 +408,7 @@ final class E2ETests: XCTestCase {
         launch() // without -bt: the real scan; the simulator has no Bluetooth
         XCTAssertTrue(app.buttons["strapKey"].label.contains("Polar H10"), "the choice persists")
         app.buttons["strapKey"].tap()
-        see("wird gesucht") // a chosen strap has its state on the display
+        see("nicht verbunden") // a chosen strap has its state on the display: nothing is being searched for
         see("Dieses Gerät hat kein Bluetooth.")
         app.buttons["choice.mitbih"].tap()
         XCTAssertTrue(app.buttons["strapKey"].waitForExistence(timeout: 5))
@@ -416,6 +416,65 @@ final class E2ETests: XCTestCase {
         label("displayRight", contains: "Kontakt gut", timeout: 30)
         Thread.sleep(forTimeInterval: 5)
         shot("23-research-ecg")
+    }
+
+    /// A chosen H10 while Bluetooth is off or not allowed: the recorder names the reason, not "looking for the strap".
+    func testRecorderSaysWhyTheStrapCannotBeReached() {
+        let strap = ["-strap", "11111111-2222-3333-4444-555555555555"] // a chosen H10, as saved by the strap choice
+        launch("-reset")
+        app.buttons["Verstanden"].tap()
+        app.terminate()
+
+        for (state, status, title, advice, name) in [
+            ("off", "Bluetooth ist aus", "Bluetooth ist aus.",
+             "Schalte Bluetooth im Kontrollzentrum oder in den Einstellungen ein.", "40-recorder-bluetooth-off"),
+            ("denied", "Bluetooth nicht erlaubt", "Die App darf Bluetooth nicht nutzen.",
+             "Erlaube Bluetooth für „EKG“ in den Einstellungen.", "42-recorder-bluetooth-denied")] {
+            launch(arguments: strap + ["-bt", state])
+            XCTAssertTrue(app.buttons["strapKey"].waitForExistence(timeout: 10))
+            Thread.sleep(forTimeInterval: 2)
+            shot(name)
+            let settings = app.buttons["Einstellungen öffnen"]
+            let blocked = { (stage: String) in
+                self.label("displayLeft", contains: stage)
+                self.see(title, contains: true)
+                self.see(advice, contains: true)
+                self.gone("Gurt anlegen")
+                self.label("displayRight", contains: "kein Signal") // nothing is being checked without Bluetooth
+                self.gone("Versuch")
+                XCTAssertEqual(settings.exists && settings.isHittable, state == "denied", "settings key")
+            }
+            blocked(status)
+            see("Startest du schon jetzt", contains: true)
+
+            app.buttons["Aufzeichnung starten"].tap()
+            Thread.sleep(forTimeInterval: 8) // longer than the core waits before it counts reconnect attempts
+            blocked("Aufzeichnung läuft")
+            // the reason does not hide that nothing is being recorded right now
+            see("Kein Signal vom Gurt, schon", contains: true)
+            see("In dieser Zeit geht EKG verloren", contains: true)
+            XCTAssertTrue(app.buttons["Stopp"].isHittable && app.buttons["Marker setzen"].isHittable)
+            shot(name.replacingOccurrences(of: "recorder", with: "recording"))
+
+            app.buttons["strapKey"].tap()
+            see("nicht verbunden")
+            XCTAssertFalse(app.staticTexts["wird gesucht"].exists)
+            shot(name.replacingOccurrences(of: "recorder", with: "sheet"))
+            app.buttons["Schließen"].tap()
+            // a tap while the sheet is still going away lands on the sheet
+            XCTAssertTrue(app.buttons["Schließen"].waitForNonExistence(timeout: 10))
+
+            if state == "denied" {
+                settings.tap()
+                XCTAssertTrue(XCUIApplication(bundleIdentifier: "com.apple.Preferences").wait(for: .runningForeground, timeout: 60),
+                              "no Settings")
+                app.activate()
+                // the app is "in front" while it still zooms back in; a tap then lands on the key next to the one meant
+                Thread.sleep(forTimeInterval: 3)
+            }
+            stop()
+            app.terminate()
+        }
     }
 
     // MARK: Less common states
@@ -494,6 +553,10 @@ final class E2ETests: XCTestCase {
     // MARK: Helpers
 
     private func launch(_ args: String...) {
+        launch(arguments: args)
+    }
+
+    private func launch(arguments args: [String]) {
         app = XCUIApplication()
         app.launchArguments = args + ["-look", look]
         app.launch()
