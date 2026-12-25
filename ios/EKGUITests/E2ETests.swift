@@ -28,6 +28,7 @@ final class E2ETests: XCTestCase {
 
         app.buttons["Stopp"].tap()
         XCTAssertTrue(app.buttons["Stopp bestätigen"].waitForExistence(timeout: 3), "one tap must not stop")
+        shows("Noch [1-5] s\\. Ohne zweites Tippen läuft die Aufzeichnung weiter\\.")
         shot("04-confirm-stop") // expires after 5 s
         XCTAssertTrue(app.buttons["Stopp"].waitForExistence(timeout: 8), "without a second tap the recording keeps running")
         XCTAssertFalse(app.buttons["Stopp bestätigen"].exists)
@@ -45,6 +46,8 @@ final class E2ETests: XCTestCase {
         if app.buttons["Stopp bestätigen"].waitForExistence(timeout: 1) { app.buttons["Stopp bestätigen"].tap() } // had just expired
         XCTAssertTrue(app.buttons["Fertig"].waitForExistence(timeout: 5))
         label("displayLeft", contains: "gestoppt")
+        shows("Weiter aufzeichnen geht noch [45]:[0-5][0-9] min, in derselben Aufzeichnung\\.")
+        shows("Dauer (?!0:00:00)[0-9]:[0-5][0-9]:[0-5][0-9]") // what has been saved, not a running clock or nothing
         shot("05-stopped")
         app.buttons["Weiter aufzeichnen"].tap()
         XCTAssertTrue(app.buttons["Stopp"].waitForExistence(timeout: 5), "recording keeps running")
@@ -520,6 +523,12 @@ final class E2ETests: XCTestCase {
             ? app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
             : app.staticTexts[text].firstMatch
         XCTAssertTrue(el.waitForExistence(timeout: timeout), "\"\(text)\" missing", file: file, line: line)
+    }
+
+    /** Some element reads exactly like [pattern]. */
+    private func shows(_ pattern: String, file: StaticString = #filePath, line: UInt = #line) {
+        let el = app.descendants(matching: .any).matching(NSPredicate(format: "label MATCHES %@", pattern)).firstMatch
+        XCTAssertTrue(el.waitForExistence(timeout: 3), "nothing reads like \"\(pattern)\"", file: file, line: line)
     }
 
     private func gone(_ text: String, file: StaticString = #filePath, line: UInt = #line) {
