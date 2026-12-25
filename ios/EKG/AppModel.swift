@@ -31,13 +31,23 @@ final class LiveValues: ObservableObject {
     @Published fileprivate(set) var battery: Int?
 }
 
-/** The app: one `EkgEngine` from the shared core, a tick and the chosen strap. All on the main thread. */
+/**
+ * The app: one `EkgEngine` from the shared core, a tick and the chosen strap. All on the main thread, except that
+ * recording files are read beside it: they grow by about 1 MB per hour, and the keys must answer at once.
+ */
 @MainActor
 final class AppModel: ObservableObject {
     @Published var tab = Tab.record
     @Published private(set) var noticeAccepted: Bool
     @Published private(set) var choice: StrapChoice
     @Published private(set) var recordings: [RecordingSummary] = []
+    /// Set only while there is nothing to show yet: publishing it redraws every screen.
+    @Published private(set) var readingList = false
+    private var reading = false
+    private var listStale = false
+    private let previewReader = PreviewReader()
+    /// Files that were there at launch: any of them may have been left open and is repaired before the first list.
+    private var leftovers: Set<String> = []
     /// The opened recording (path of the list).
     @Published var opened: [String] = []
     /// Just torn off: called "Gerade eben" in the list until the next one starts.
@@ -111,6 +121,10 @@ final class AppModel: ObservableObject {
         try? dir.setResourceValues(values)
         recordingsDir = dir
         if let path = debug.hapticLog { Haptics.record(into: path) }
+        #if DEBUG
+        DebugMeasure.seed(debug.seed, into: dir)
+        let launched = Date()
+        #endif
         if debug.brokenFile { try? Data("broken".utf8).write(to: dir.appendingPathComponent("20261220-083000.journal")) }
 
         noticeAccepted = UserDefaults.standard.bool(forKey: "notice")
@@ -128,14 +142,21 @@ final class AppModel: ObservableObject {
             adapter: { [unowned self] in MainActor.assumeIsolated { self.adapter() } },
             freeBytes: { [unowned self] in MainActor.assumeIsolated { KotlinLong(value: self.freeBytes()) } },
             strapName: { [unowned self] in MainActor.assumeIsolated { self.choice.name } },
-            sampleRateHz: 130
+            sampleRateHz: 130,
+            recoverOnStart: false
         )
+        leftovers = engine.store.ids() // before a new recording can start
         refreshList()
         newPaper()
         tick()
         let t = Timer(timeInterval: 0.2, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.tick() } }
         RunLoop.main.add(t, forMode: .common)
         timer = t
+        #if DEBUG
+        if let path = debug.stallLog {
+            DebugMeasure.watchMainThread(into: path, launchMs: Int(Date().timeIntervalSince(launched) * 1000))
+        }
+        #endif
     }
 
     nonisolated static func now() -> Int64 { Int64(Date().timeIntervalSince1970 * 1000) }
@@ -305,22 +326,45 @@ final class AppModel: ObservableObject {
 
     func dismissStorage() { engine.dismissStorage(); tick() }
 
-    func refreshList() { recordings = engine.store.list() }
+    /// Reads the list beside the main thread; asked again meanwhile, it reads once more and drops the outdated answer.
+    func refreshList() {
+        listStale = true
+        guard !reading else { return }
+        reading = true
+        if recordings.isEmpty { readingList = true }
+        Task {
+            while listStale {
+                listStale = false
+                let store = engine.store
+                let repair = leftovers
+                let delay = debug.readSeconds
+                let list = await Task.detached(priority: .userInitiated) {
+                    if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
+                    if !repair.isEmpty { _ = try? store.recover(ids: repair) }
+                    return store.list()
+                }.value
+                leftovers = []
+                if !listStale && list != recordings { recordings = list }
+            }
+            reading = false
+            if readingList { readingList = false }
+        }
+    }
 
-    func contents(_ id: String) -> JournalContents? {
-        try? JournalReader.shared.read(file: journal(id))
+    func contents(_ id: String) async -> JournalContents? {
+        let file = journal(id)
+        let delay = debug.readSeconds
+        return await Task.detached(priority: .userInitiated) {
+            if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
+            return try? JournalReader.shared.read(file: file)
+        }.value
     }
 
     /// The 6 s around the first marker, or the first 6 s; read off the main thread and kept until the file grows.
     func preview(_ item: RecordingSummary) async -> PaperContent? {
         if let known = previews[item.id], known.size == item.sizeBytes { return known.content }
         let file = journal(item.id)
-        let content: PaperContent? = await Task.detached(priority: .userInitiated) {
-            guard let c = try? JournalReader.shared.read(file: file), c.sampleCount > 0 else { return nil }
-            let slots = Int(6 * LivePaper.rate)
-            let marker = c.markers.first.map { Int($0.sampleIndex) } ?? 0
-            return c.paper(from: max(0, min(marker - slots / 2, Int(c.sampleCount) - slots)), slots: slots)
-        }.value
+        let content = await previewReader.read(file)
         if let content { previews[item.id] = Preview(size: item.sizeBytes, content: content) }
         return content
     }
@@ -372,8 +416,20 @@ final class AppModel: ObservableObject {
         do {
             try engine.store.delete(id: id, confirmed: true)
             Haptics.app.signal(.deleted)
+            recordings.removeAll { $0.id == id } // gone at once, not only when the list has been read again
         } catch { self.error = "Löschen ist gescheitert." }
         refreshList()
+    }
+}
+
+/** One preview at a time: each needs its whole file, and several at once take the processor from the screen. */
+private actor PreviewReader {
+    func read(_ file: PlatformFile) -> PaperContent? {
+        // a strip that has been scrolled away is not read any more
+        guard !Task.isCancelled, let c = try? JournalReader.shared.read(file: file), c.sampleCount > 0 else { return nil }
+        let slots = Int(6 * LivePaper.rate)
+        let marker = c.markers.first.map { Int($0.sampleIndex) } ?? 0
+        return c.paper(from: max(0, min(marker - slots / 2, Int(c.sampleCount) - slots)), slots: slots)
     }
 }
 

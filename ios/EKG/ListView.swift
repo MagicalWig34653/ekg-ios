@@ -11,7 +11,7 @@ struct ListView: View {
                 TopRow {} trailing: {}
                 display
                 Tray {
-                    if model.recordings.isEmpty { empty }
+                    if loading { reading } else if model.recordings.isEmpty { empty }
                     ForEach(Array(model.recordings.enumerated()), id: \.element.id) { n, item in
                         NavigationLink(value: item.id) { RecordingStrip(item: item) }
                             .buttonStyle(StripButtonStyle())
@@ -28,12 +28,27 @@ struct ListView: View {
         }
     }
 
+    /// Nothing to show yet because the files are still being read: not the same as "no recording".
+    private var loading: Bool { model.recordings.isEmpty && model.readingList }
+
+    private var reading: some View {
+        VStack(spacing: 12) {
+            LoadingStrip(title: "Aufzeichnungen werden geladen …")
+            LoadingStrip().rotationEffect(.degrees(-0.6))
+            LoadingStrip()
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Aufzeichnungen werden geladen")
+        .accessibilityIdentifier("loadingList")
+    }
+
     private var display: some View {
         let n = model.recordings.count
         let bytes = model.recordings.reduce(Int64(0)) { $0 + $1.sizeBytes }
         return DisplayPanel(left: "Aufzeichnungen", right: n == 0 ? "" : Format.shared.bytes(n: bytes),
-                            big: String(format: "%02d", n), bigLabel: "\(n) \(n == 1 ? "Aufzeichnung" : "Aufzeichnungen")") {
-            DisplayPair(left: n == 0 ? "noch keine" : "letzte", right: model.recordings.first.map { Status($0).duration } ?? "")
+                            big: loading ? "--" : String(format: "%02d", n),
+                            bigLabel: loading ? "Aufzeichnungen werden geladen" : "\(n) \(n == 1 ? "Aufzeichnung" : "Aufzeichnungen")") {
+            DisplayPair(left: loading ? "einen Moment" : n == 0 ? "noch keine" : "letzte", right: model.recordings.first.map { Status($0).duration } ?? "")
         }
     }
 
@@ -87,7 +102,7 @@ private struct RecordingStrip: View {
         }
         .rotationEffect(.degrees(falling ? 5 : 0))
         .offset(x: falling ? 20 : 0, y: falling ? -160 : 0)
-        .task(id: item.sizeBytes) { preview = await model.preview(item) }
+        .task(id: item.sizeBytes, priority: .utility) { preview = await model.preview(item) }
         .onAppear {
             guard item.id == model.justFinished, !model.dropped, !calm else { return }
             model.dropped = true

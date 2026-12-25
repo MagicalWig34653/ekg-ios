@@ -38,6 +38,8 @@ jobs:
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
       EKG_LOOK: ${{ matrix.look }}
+      # the core as it ships: the long-list test measures how long the main thread is blocked
+      KOTLIN_FRAMEWORK_BUILD_TYPE: release
     steps:
       - uses: actions/checkout@v5
         with:
@@ -68,6 +70,8 @@ jobs:
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
       EKG_LOOK: ${{ matrix.look }}
+      # the core as it ships: the long-list test measures how long the main thread is blocked
+      KOTLIN_FRAMEWORK_BUILD_TYPE: release
     steps:
       - uses: actions/checkout@v5
         with:
@@ -83,6 +87,7 @@ jobs:
           tools/ios-e2e.sh
           -only-testing:EKGUITests/E2ETests/testFirstStartRecordListExportDelete
           -only-testing:EKGUITests/E2ETests/testEmptyListAndStrapChoice
+          -only-testing:EKGUITests/LongListTests
       - if: always()
         uses: actions/upload-artifact@v4
         with:

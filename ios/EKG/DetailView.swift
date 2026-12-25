@@ -7,6 +7,7 @@ struct DetailView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.dismiss) private var dismiss
     @State private var contents: JournalContents?
+    @State private var loaded = false
     @State private var start = 0.0 // start of the window in s
     @State private var exporting = false
     @State private var files: [URL] = []
@@ -34,9 +35,10 @@ struct DetailView: View {
         .background(DeviceBody())
         .toolbar(.hidden, for: .navigationBar)
         .background(SwipeBack())
-        .onAppear {
-            contents = model.contents(id)
-            files = item.map(model.exportedFiles) ?? []
+        .onAppear { files = item.map(model.exportedFiles) ?? [] }
+        .task {
+            contents = await model.contents(id)
+            loaded = true
         }
         // alert instead of action sheet: "Abbrechen" stays visible there
         .alert("Aufzeichnung löschen?", isPresented: $confirmDelete) {
@@ -129,6 +131,14 @@ struct DetailView: View {
             .padding(.top, 24)
             if total > window { paging(total) }
             if !c.markers.isEmpty { markers(c.markers.map { Double($0.sampleIndex) / rate }, total: total) }
+        } else if !loaded {
+            LoadingStrip(title: "EKG wird geladen …", height: 198, small: false)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("EKG wird geladen")
+                .accessibilityIdentifier("loadingTrace")
+                .padding(.vertical, 9)
+            .background(Well(shape: Rectangle()))
+            .padding(.top, 24)
         } else {
             TextStrip(title: "⚠ Diese Aufzeichnung lässt sich nicht anzeigen.") {
                 Text("Die Datei ist leer oder nicht lesbar. Du kannst sie über „Mehr“ oben rechts löschen.")
