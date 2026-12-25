@@ -469,6 +469,8 @@ final class E2ETests: XCTestCase {
                 XCTAssertTrue(XCUIApplication(bundleIdentifier: "com.apple.Preferences").wait(for: .runningForeground, timeout: 60),
                               "no Settings")
                 app.activate()
+                // the app is "in front" while it still zooms back in; a tap then lands on the key next to the one meant
+                Thread.sleep(forTimeInterval: 3)
             }
             stop()
             app.terminate()
