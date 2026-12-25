@@ -29,6 +29,8 @@ final class LiveValues: ObservableObject {
     @Published fileprivate(set) var linked = false
     @Published fileprivate(set) var contact: ContactState?
     @Published fileprivate(set) var battery: Int?
+    /// Cleaned copy of the live paper's memory; nil while that view is off or no quiet stretch was seen yet.
+    @Published fileprivate(set) var cleaned: Cleaned?
 }
 
 /** The app: one `EkgEngine` from the shared core, a tick and the chosen strap. All on the main thread. */
@@ -71,6 +73,8 @@ final class AppModel: ObservableObject {
     private var keepGoing = false
     private var hapticWatch = HapticWatch()
     private var previews: [String: Preview] = [:]
+    private var livePattern: BeatPattern?
+    private var cleanedEnd = -1
 
     var recording: Bool { field.map { $0.kind != .off } ?? false }
     var activeId: String? { engine.activeId }
@@ -90,7 +94,7 @@ final class AppModel: ObservableObject {
     var clock: String {
         switch stage {
         case .ready: return Format.shared.duration(sec: 0)
-        case .stopped: return field?.headline.split(separator: " ").first.map(String.init) ?? "" // "0:00:12 gespeichert"
+        case .stopped: return field?.savedDurationSec.map { Format.shared.duration(sec: $0.doubleValue) } ?? ""
         default: return Format.shared.duration(sec: Double(AppModel.now() - startedAt) / 1000)
         }
     }
@@ -159,7 +163,7 @@ final class AppModel: ObservableObject {
         ble = nil
         if replay == nil {
             let source: SampleSource = choice == .mitbih ? MitBihSource() :
-                EcgSimulator(seed: AppModel.now(), sampleRateHz: 130, bpm: 72, noiseUv: debug.noiseUv ?? 15, bpmVariation: 0.04)
+                EcgSimulator(seed: AppModel.now(), sampleRateHz: 130, bpm: 72, noiseUv: debug.noiseUv ?? 15, bpmVariation: 0.04, shaken: debug.shaken)
             replay = ReplayH10(source: source, outagesMs: debug.outages)
         }
         return replay!.strap
@@ -192,6 +196,7 @@ final class AppModel: ObservableObject {
             }
         }
         if stopped { refreshList() } // the 5 minutes of "continue recording" have run out
+        cleanLive()
         signalChanges(f)
     }
 
@@ -202,7 +207,7 @@ final class AppModel: ObservableObject {
             up: engine.linked() && state != ContactState.none,
             realStrap: !choice.isExample,
             contact: state == ContactState.good ? .good : state == ContactState.poor ? .poor : .other,
-            storage: f.storageWarning.map { $0.hasPrefix("Speichern") ? "failing" : "low" },
+            storage: f.storageWarningKind.map { $0 == .writeFailed ? "failing" : "low" },
             at: Double(AppModel.now()) / 1000
         ).forEach(Haptics.app.signal)
     }
@@ -226,6 +231,7 @@ final class AppModel: ObservableObject {
     private func newPaper() {
         paper = LivePaper(after: recent())
         indexer = PacketIndexer(sampleRateHz: 130)
+        cleanLive()
         paperStart = AppModel.now()
     }
 
@@ -235,6 +241,7 @@ final class AppModel: ObservableObject {
     }
 
     func choose(_ next: StrapChoice) {
+        livePattern = nil // another strap, another beat shape
         guard !recording else { return }
         choice = next
         replay = nil
@@ -304,6 +311,33 @@ final class AppModel: ObservableObject {
     }
 
     func dismissStorage() { engine.dismissStorage(); tick() }
+
+    /// The live view "Bereinigt".
+    @Published var showLiveCleaned = false { didSet { cleanLive() } }
+
+    /// The beat shape is learned once per strap and kept, so that a fresh paper is cleaned at once.
+    private func cleanLive() {
+        guard showLiveCleaned, !paper.history.isEmpty else {
+            if live.cleaned != nil { live.cleaned = nil }
+            cleanedEnd = -1
+            return
+        }
+        guard paper.end != cleanedEnd else { return }
+        cleanedEnd = paper.end
+        live.cleaned = Cleaned(paper.history, known: livePattern, origin: paper.historyOrigin)
+        livePattern = live.cleaned?.pattern ?? livePattern
+    }
+
+    /// The whole recording cleaned, computed off the main thread; nil if there is no quiet stretch to learn from.
+    func cleaned(_ id: String) async -> Cleaned? {
+        let file = journal(id)
+        let delay = debug.cleanSeconds
+        return await Task.detached(priority: .userInitiated) {
+            if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
+            guard let c = try? JournalReader.shared.read(file: file), c.sampleCount > 0 else { return nil }
+            return Cleaned(c.paper(from: 0, slots: Int(c.sampleCount)).values)
+        }.value
+    }
 
     func refreshList() { recordings = engine.store.list() }
 

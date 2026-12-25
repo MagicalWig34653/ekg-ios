@@ -48,6 +48,14 @@ final class LivePaperTests: XCTestCase {
         XCTAssertTrue(paper.markers.isEmpty || paper.markers[0].index == stopped)
     }
 
+    func testKeepsThirtySecondsForTheCleanedView() {
+        var strap = Strap(), paper = LivePaper()
+        run(&strap, &paper, seconds: 0..<45) { _, _ in }
+        XCTAssertEqual(paper.history.count, 3900)
+        XCTAssertEqual(paper.historyOrigin + paper.history.count, paper.end)
+        XCTAssertEqual(Array(paper.history.suffix(paper.values.count)), paper.values)
+    }
+
     func testStartsOverAfterALongAbsence() {
         var strap = Strap(), paper = LivePaper()
         run(&strap, &paper, seconds: 0..<5) { _, _ in }
