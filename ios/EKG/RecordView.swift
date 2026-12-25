@@ -92,7 +92,7 @@ struct RecordView: View {
     }
 
     private func summary(_ f: Field) -> String {
-        "\(f.gapCount == 0 ? "keine Lücken" : "Lücken \(f.gapText)") · \(model.markerCount) Marker"
+        "\(f.gapCount == 0 ? "keine Lücken" : "Lücken \(f.gapText)") · \(f.markerCount) Marker"
     }
 
     // MARK: Notes under the paper
@@ -164,7 +164,7 @@ struct RecordView: View {
 
     private var markerKey: some View {
         Button { model.marker() } label: {
-            WideKeyLabel(title: "Marker setzen") { MarkerRing(number: model.stage == .ready ? 1 : model.markerCount + 1) }
+            WideKeyLabel(title: "Marker setzen") { MarkerRing(number: model.stage == .ready ? 1 : Int(model.field?.markerCount ?? 0) + 1) }
         }
         .buttonStyle(KeyStyle(silent: true)) // the marker has its own haptic
         .accessibilityLabel("Marker setzen")

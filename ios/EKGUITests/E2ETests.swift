@@ -210,6 +210,32 @@ final class E2ETests: XCTestCase {
         return !row.label.contains("Lücken")
     }
 
+    /** One count, the one of the core: recorder, key, strap sheet and list agree. */
+    func testMarkerCountIsTheSameEverywhere() {
+        launch("-reset")
+        app.buttons["Verstanden"].tap()
+        label("displayRight", contains: "Kontakt gut", timeout: 30)
+        app.buttons["Aufzeichnung starten"].tap()
+        label("displayLeft", contains: "Aufzeichnung läuft")
+        app.buttons["Marker setzen"].tap()
+        label("displaySummary", contains: "1 Marker")
+        Thread.sleep(forTimeInterval: 2)
+        app.buttons["Marker setzen"].tap()
+        label("displaySummary", contains: "2 Marker")
+        Thread.sleep(forTimeInterval: 1)
+        shot("37-markers-recorder")
+
+        app.buttons["strapKey"].tap()
+        see("2 Marker · letzter bei", contains: true)
+        shot("38-markers-strap-sheet")
+        app.buttons["Schließen"].tap()
+
+        XCTAssertTrue(app.buttons["Stopp"].waitForExistence(timeout: 5))
+        stop()
+        XCTAssertTrue(app.buttons["recording"].label.contains("2 Marker"), app.buttons["recording"].label)
+        shot("39-markers-list")
+    }
+
     // MARK: Haptics (the app writes down every one it plays; the simulator cannot vibrate)
 
     func testHapticsFollowTheEventsAndNeverTheHeartbeat() {
