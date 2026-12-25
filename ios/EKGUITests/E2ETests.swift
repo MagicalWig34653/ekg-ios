@@ -440,6 +440,7 @@ final class E2ETests: XCTestCase {
                 self.see(title, contains: true)
                 self.see(advice, contains: true)
                 self.gone("Gurt anlegen")
+                self.label("displayRight", contains: "kein Signal") // nothing is being checked without Bluetooth
                 self.gone("Versuch")
                 XCTAssertEqual(settings.exists && settings.isHittable, state == "denied", "settings key")
             }

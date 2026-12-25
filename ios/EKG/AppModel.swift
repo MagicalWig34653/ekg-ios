@@ -186,9 +186,9 @@ final class AppModel: ObservableObject {
         let stopped = recording && f.kind == .off
         field = f
         linked = engine.linked()
-        contact = engine.contactState()
         battery = choice.isExample ? nil : ble?.strap.batteryPercent?.intValue // sample data have no strap, so no battery either
         blocked = ble?.blocked
+        contact = blocked == nil ? engine.contactState() : nil // without Bluetooth no contact is being checked
         if f.kind != .stopArmed { keepGoing = false }
         if f.kind != .stopped { // a torn-off strip stays as it is
             let now = AppModel.now()
