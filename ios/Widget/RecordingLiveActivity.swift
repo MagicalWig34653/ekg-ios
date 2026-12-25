@@ -236,10 +236,14 @@ private struct RunningTime: View {
         Group {
             switch shown.kind {
             case .running, .lost:
-                Text(timerInterval: shown.state.start...Date.distantFuture, countsDown: false,
-                     showsHours: hoursFromStart || Date().timeIntervalSince(shown.state.start) >= 3600)
-                    .accessibilityLabel(Text("Aufzeichnungszeit"))
-                    .accessibilityValue(Text(shown.state.start, style: .timer))
+                // a name of our own only sticks to a container, not to the counting text itself
+                HStack(spacing: 0) {
+                    Text(timerInterval: shown.state.start...Date.distantFuture, countsDown: false,
+                         showsHours: hoursFromStart || Date().timeIntervalSince(shown.state.start) >= 3600)
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text("Aufzeichnungszeit"))
+                .accessibilityValue(Text(shown.state.start, style: .timer))
             case .saved: Text(shown.state.saved)
             case .stale: Text("--:--").accessibilityLabel("Zeit unbekannt")
             }
