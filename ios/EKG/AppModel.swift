@@ -112,6 +112,10 @@ final class AppModel: ObservableObject {
         try? dir.setResourceValues(values)
         recordingsDir = dir
         if let path = debug.hapticLog { Haptics.record(into: path) }
+        #if DEBUG
+        DebugMeasure.seed(debug.seed, into: dir)
+        let launched = Date()
+        #endif
         if debug.brokenFile { try? Data("broken".utf8).write(to: dir.appendingPathComponent("20261220-083000.journal")) }
 
         noticeAccepted = UserDefaults.standard.bool(forKey: "notice")
@@ -137,6 +141,11 @@ final class AppModel: ObservableObject {
         let t = Timer(timeInterval: 0.2, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.tick() } }
         RunLoop.main.add(t, forMode: .common)
         timer = t
+        #if DEBUG
+        if let path = debug.stallLog {
+            DebugMeasure.watchMainThread(into: path, launchMs: Int(Date().timeIntervalSince(launched) * 1000))
+        }
+        #endif
     }
 
     nonisolated static func now() -> Int64 { Int64(Date().timeIntervalSince1970 * 1000) }
