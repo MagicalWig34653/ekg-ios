@@ -91,6 +91,59 @@ final class ReportTests: XCTestCase {
         XCTAssertTrue(page.contains("nicht geprüft") && !page.contains("100 %"), page)
     }
 
+    private func spot(_ kind: Spot.Kind, at second: Int, seconds: Int = 1, count: Int = 1) -> Spot {
+        Spot(kind: kind, range: second * Self.rate..<(second + seconds) * Self.rate, count: count)
+    }
+
+    /** Own markers and the app's places are one list by time, and every one of them can be seen on a strip. */
+    func testSpotsAreListedNumberedByTimeAndShownOnStrips() {
+        var report = input(seconds: 600, markers: [100, 400], gap: nil, poor: nil)
+        report.spots = [spot(.earlyBeat, at: 200, count: 3), spot(.longPause, at: 300, seconds: 3),
+                        spot(.irregular, at: 450, seconds: 45), spot(.pulseJump, at: 550, seconds: 8)]
+        let pages = pages(report)
+        XCTAssertEqual(pages.count, 7, "overview and one strip per place")
+        guard pages.count == 7 else { return }
+        for part in ["Stellen zum Nachschauen", "Dein Marker 1", "Schlag früher als erwartet (3×)", "Lange Pause",
+                     "Takt unregelmäßig", "Plötzlicher Pulssprung", "Dein Marker 2", "von der App",
+                     "übersehen oder falsch markieren"] {
+            XCTAssertTrue(pages[0].contains(part), "\(part) missing on page 1: \(pages[0])")
+        }
+        XCTAssertFalse(pages[0].contains("sucht keine Stellen"), pages[0])
+        XCTAssertTrue(pages[1].contains("Stelle 1 · Dein Marker 1 bei 0:01:40"), pages[1])
+        XCTAssertTrue(pages[2].contains("Stelle 2 · Schlag früher als erwartet bei 0:03:20"), pages[2])
+        XCTAssertTrue(pages[3].contains("mehr als 2 Sekunden kein Schlag"), pages[3])
+        for (n, page) in pages.enumerated() {
+            XCTAssertTrue(page.contains("Kein Medizinprodukt"), "page \(n + 1)")
+            for word in ["normal", "gefährlich", "unauffällig"] { XCTAssertFalse(page.lowercased().contains(word), word) }
+        }
+    }
+
+    func testASpotAlreadyOnAStripGetsNoSecondPage() {
+        var report = input(markers: [40], gap: nil, poor: nil)
+        report.spots = [spot(.earlyBeat, at: 45), spot(.longPause, at: 100, seconds: 3)]
+        XCTAssertEqual(pages(report).count, 3, "overview, the marker with the early beat on it, the pause")
+    }
+
+    func testMoreSpotsThanStripPagesAreStillAllInTheTable() {
+        var report = input(seconds: 3600, markers: [], gap: nil, poor: nil)
+        report.spots = (0..<50).map { spot(.earlyBeat, at: 30 + $0 * 70) }
+        let pages = pages(report)
+        XCTAssertEqual(pages.count, 3 + 40, "three overview pages and 40 strips")
+        XCTAssertTrue(pages.first?.contains("nur die ersten 40") == true, pages.first ?? "")
+        XCTAssertTrue(pages.count > 2 && pages[2].contains("Schlag früher als erwartet"), "the table goes on")
+    }
+
+    /** No all-clear, and searched-without-result differs from not searched. */
+    func testNothingMarkedAndNotSearchedAreSaidDifferently() {
+        var report = input(markers: [], gap: nil, poor: nil)
+        let nothing = pages(report).first ?? ""
+        XCTAssertTrue(nothing.contains("Keine Stellen markiert") && nothing.contains("kann Stellen übersehen"), nothing)
+        report.searched = false
+        let notSearched = pages(report).first ?? ""
+        XCTAssertTrue(notSearched.contains("nicht nach Stellen gesucht"), notSearched)
+        XCTAssertFalse(notSearched.contains("Keine Stellen markiert"), notSearched)
+    }
+
     /** Not a check: leaves an example report next to the screenshots, for the review. */
     func testWritesTheExample() throws {
         guard let dir = ProcessInfo.processInfo.environment["SHOTS_DIR"] else { return }
@@ -98,6 +151,7 @@ final class ReportTests: XCTestCase {
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         var example = input(seconds: 600, markers: [130, 410], gap: 250..<290, poor: 480..<510)
         example.values = inventedTrace(like: example.values)
+        example.spots = [spot(.earlyBeat, at: 190), spot(.longPause, at: 340, seconds: 3)]
         try reportPDF(example).write(to: url.appendingPathComponent("report-example.pdf"))
     }
 }

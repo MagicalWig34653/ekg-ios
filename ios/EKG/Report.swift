@@ -5,6 +5,14 @@ import UIKit
  * the user. Nothing is searched for and nothing is judged. A4 landscape, strips in true size (25 mm/s, 10 mm/mV),
  * unfiltered. Kept free of the core, so that it can be checked without the app.
  */
+/** A place the app marked by itself. The names say only what can be seen in the curve. */
+struct Spot: Equatable {
+    enum Kind: CaseIterable { case earlyBeat, longPause, irregular, pulseJump }
+    var kind: Kind
+    var range: Range<Int> // sample indices
+    var count = 1
+}
+
 struct ReportInput {
     static let missing = Int16.min
     var start: Date
@@ -14,6 +22,9 @@ struct ReportInput {
     var values: [Int16]
     var markers: [Int] // sample indices
     var poor: [Range<Int>] // poor signal, by the contact rule of the core
+    var spots: [Spot] = []
+    /** False: too short or too unquiet to be searched at all. */
+    var searched = true
 }
 
 func reportPDF(_ input: ReportInput) -> Data { Report(input).data() }
