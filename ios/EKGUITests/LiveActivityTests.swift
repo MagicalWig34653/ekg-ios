@@ -136,7 +136,7 @@ extension E2ETests {
         lock()
         onLockScreen("Aufzeichnung läuft")
         app.terminate()
-        onLockScreen("Stand unbekannt", timeout: 120)
+        onLockScreen("Stand unbekannt")
         XCTAssertFalse(lockText("Aufzeichnung läuft").exists)
         systemShot("49-lock-after-crash")
         unlock()
@@ -189,15 +189,23 @@ extension E2ETests {
         return springboard.descendants(matching: .any).matching(match).firstMatch
     }
 
-    /** The first time the widget process draws the display, a small CI machine needs much longer than a phone. */
-    private func onLockScreen(_ text: String, timeout: TimeInterval = 180, file: StaticString = #filePath, line: UInt = #line) {
-        if lockText(text).waitForExistence(timeout: timeout) {
-            allowLiveActivity(wait: 0) // the question may only appear with the first drawn display
-        } else {
-            print(springboard.debugDescription)
-            systemShot("99-lock-missing")
-            XCTFail("not on the lock screen: \(text)", file: file, line: line)
+    /**
+     * The first time the widget process draws the display, a small CI machine needs much longer than a phone, and the
+     * lock screen may stay empty until it is woken again.
+     */
+    private func onLockScreen(_ text: String, file: StaticString = #filePath, line: UInt = #line) {
+        for attempt in 1...3 {
+            if lockText(text).waitForExistence(timeout: 120) {
+                return allowLiveActivity(wait: 0) // the question may only appear with the first drawn display
+            }
+            if attempt < 3 {
+                unlock()
+                lock()
+            }
         }
+        print(springboard.debugDescription)
+        systemShot("99-lock-missing")
+        XCTFail("not on the lock screen: \(text)", file: file, line: line)
     }
 
     private func key(_ label: String) -> XCUIElement { springboard.buttons[label].firstMatch }
