@@ -12,6 +12,7 @@ Entscheidungen zu Dateiformat, Ablauf und Kern stehen in `karoo/docs/entscheidun
 | 23.12.2026 | Neu verbinden: iOS hält den Verbindungsversuch ohne Zeitlimit offen, die App bricht ihn nie ab | mit ausgeschaltetem Bildschirm schläft die App, nur ein offener Versuch weckt sie wieder |
 | 23.12.2026 | Ohne laufende Aufzeichnung gibt die App den Gurt im Hintergrund frei (EKG stoppen, trennen) und verbindet beim Öffnen neu | sonst bleibt der H10 an, bis die Batterie leer ist (Polar, Known Issues) |
 | 24.12.2026 | Review-Bilder: ein von Hand gestarteter CI-Lauf (`workflow_dispatch`) macht nur den Job `pictures` (zwei Abläufe, hell und dunkel, Artefakt 3 Tage) statt der langen iPhone-Tests; die Kern-Tests laufen mit. Das Ereignis gehört zur Nebenläufigkeitsgruppe | Bilder ohne Simulator am Mac, nach dem Muster von todo-apple; ein Lauf von Hand darf den Lauf zum Push nicht abbrechen |
+| 25.12.2026 | Ist ein H10 gewählt und Bluetooth aus oder nicht erlaubt, nennt die Aufnahme den Grund mit den Worten der Gurtwahl (einmal hinterlegt, `ScanState.reason`), auch während der Aufzeichnung; bei „nicht erlaubt“ mit „Einstellungen öffnen“. Das Display sagt es kurz („Bluetooth ist aus“, „Bluetooth nicht erlaubt“), das Gurt-Blatt „nicht verbunden“ | „Gurt wird gesucht“ und „Gurt anfeuchten“ schickten den Fehler an die falsche Stelle |
 
 ## Oberfläche „Fusion“ (ab Build 2)
 

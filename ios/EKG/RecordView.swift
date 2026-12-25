@@ -84,7 +84,7 @@ struct RecordView: View {
 
     private var status: String {
         switch model.stage {
-        case .ready: return model.linked ? "bereit" : "Gurt wird gesucht"
+        case .ready: return model.linked ? "bereit" : model.blocked?.reason?.short ?? "Gurt wird gesucht"
         case .running: return "Aufzeichnung läuft"
         case .asking: return "wirklich stoppen?"
         case .stopped: return "gestoppt"
@@ -109,13 +109,21 @@ struct RecordView: View {
                 }
             }
             if let hint = hint(f) { Note(text: hint, color: Palette.warn) }
+            if blockedReason != nil && model.blocked == .denied { SettingsKey() }
             if model.stage == .ready || (hint(f) == nil && f.storageWarning == nil) { Note(text: notMedical) }
         }
         .frame(minHeight: 50, alignment: .top)
         .padding(.top, 12)
     }
 
+    /// Takes the place of every hint about the strap: nothing helps before Bluetooth does.
+    private var blockedReason: String? {
+        guard model.stage == .ready || model.stage == .running, let r = model.blocked?.reason else { return nil }
+        return "\(r.title) \(r.advice)"
+    }
+
     private func hint(_ f: Field) -> String? {
+        if let blockedReason { return blockedReason }
         switch model.stage {
         case .ready:
             if model.choice.isExample { return "Nachgespieltes Signal, kein EKG von dir. Für dein eigenes EKG tippe oben links auf „Gurt wählen“." }
