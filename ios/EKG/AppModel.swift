@@ -283,6 +283,7 @@ final class AppModel: ObservableObject {
             keepGoing = true
         } else {
             engine.resumeRecording()
+            live.markerLost = false // the reminder ended with the stopped strip
             newPaper()
         }
         tick()

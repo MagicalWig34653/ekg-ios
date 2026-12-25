@@ -255,6 +255,22 @@ final class E2ETests: XCTestCase {
         played(["keyPress", "recordingStarted", "failure", "marker"])
     }
 
+    func testLostMarkerNoteEndsWithAStoppedRecording() {
+        launch("-reset", "-markerFails")
+        app.buttons["Verstanden"].tap()
+        label("displayRight", contains: "Kontakt gut", timeout: 30)
+        app.buttons["Aufzeichnung starten"].tap()
+        label("displayLeft", contains: "Aufzeichnung läuft")
+        app.buttons["Marker setzen"].tap()
+        see("Marker nicht gespeichert", contains: true)
+
+        app.buttons["Stopp"].tap()
+        app.buttons["Stopp bestätigen"].tap()
+        app.buttons["Weiter aufzeichnen"].tap()
+        XCTAssertTrue(app.buttons["Stopp"].waitForExistence(timeout: 5), "recording keeps running")
+        gone("Marker nicht gespeichert")
+    }
+
     // MARK: Haptics (the app writes down every one it plays; the simulator cannot vibrate)
 
     func testHapticsFollowTheEventsAndNeverTheHeartbeat() {
