@@ -76,6 +76,9 @@ extension E2ETests {
         allowLiveActivity()
         systemShot("45-lock-strap-lost")
         Thread.sleep(forTimeInterval: max(0, 160 - Date().timeIntervalSince(started))) // the strap is back
+        unlock() // after minutes the locked screen has gone dark: lock again, so that the tap lands on the key
+        lock()
+        expectKey("Marker setzen", "no key for a marker")
         key("Marker setzen").tap() // wakes the app
         onLockScreen("Aufzeichnung läuft")
         onLockScreen("Puls 72")
@@ -185,7 +188,7 @@ extension E2ETests {
     }
 
     /** The first time the widget process draws the display, a small CI machine needs much longer than a phone. */
-    private func onLockScreen(_ text: String, timeout: TimeInterval = 60, file: StaticString = #filePath, line: UInt = #line) {
+    private func onLockScreen(_ text: String, timeout: TimeInterval = 180, file: StaticString = #filePath, line: UInt = #line) {
         if lockText(text).waitForExistence(timeout: timeout) {
             allowLiveActivity(wait: 0) // the question may only appear with the first drawn display
         } else {
