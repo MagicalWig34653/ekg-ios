@@ -155,6 +155,47 @@ final class E2ETests: XCTestCase {
         return showsMarker(picture) && app.staticTexts["displaySummary"].firstMatch.label.contains("keine Lücken")
     }
 
+    // MARK: Places to look at
+
+    /** The app finds the early beat in the sample recording, lists it with the own marker, shows it and puts it in the report. */
+    func testPlacesAreListedShownOnTheCurveAndInTheReport() {
+        launch("-reset", "-cutSample")
+        app.buttons["Verstanden"].tap()
+        label("displayRight", contains: "Kontakt gut", timeout: 30)
+        app.buttons["Aufzeichnung starten"].tap()
+        label("displayLeft", contains: "Aufzeichnung läuft")
+        Thread.sleep(forTimeInterval: 22) // the early beat comes after about 11 s, then the marker
+        app.buttons["Marker setzen"].tap()
+        Thread.sleep(forTimeInterval: 8)
+        stop()
+        app.buttons["recording"].firstMatch.tap()
+
+        let spot = app.buttons["spot1"]
+        XCTAssertTrue(spot.waitForExistence(timeout: 30), "no place found:\n\(app.debugDescription)")
+        XCTAssertTrue(spot.label.contains("Schlag früher als erwartet") && spot.label.contains("von der App"), spot.label)
+        XCTAssertTrue(app.buttons["marker1"].exists, "the own marker is in the same list")
+        see("übersehen oder falsch markieren", contains: true)
+        app.swipeUp()
+        shot("50-places")
+        for _ in 1...3 where !spot.isHittable { app.swipeUp() }
+        spot.tap()
+        let window = app.staticTexts["windowLabel"]
+        XCTAssertTrue(window.waitForExistence(timeout: 5))
+        XCTAssertFalse(window.label.hasPrefix("0:00"), "the curve did not jump to the place: \(window.label)")
+        XCTAssertTrue(app.descendants(matching: .any)["recordedTrace"].firstMatch.isHittable, "the curve is not in view")
+        shot("51-place-on-curve")
+
+        app.buttons["Exportieren"].tap()
+        see("✓ Exportiert", timeout: 30)
+        let view = app.buttons["viewReport"]
+        for _ in 1...3 where !view.isHittable { app.swipeUp() }
+        view.tap()
+        let done = app.buttons.matching(NSPredicate(format: "label ==[c] 'Done' OR label ==[c] 'Close' OR identifier == 'QLOverlayDoneButtonAccessibilityIdentifier'")).firstMatch
+        XCTAssertTrue(done.waitForExistence(timeout: 15), "the preview does not open")
+        Thread.sleep(forTimeInterval: 3) // the first page is rendered
+        shot("52-report-places", checkLook: false)
+    }
+
     // MARK: Tab bar
 
     /** Apple's tab bar is the only way between the two screens, and switching during a recording loses nothing. */

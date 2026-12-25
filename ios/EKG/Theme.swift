@@ -22,6 +22,7 @@ enum Palette {
     static let text = dynamic(0x15161AFF, 0xF3F3F1FF)
     static let muted = dynamic(0x4F5259FF, 0xB3B4B8FF)
     static let warn = dynamic(0x855000FF, 0xFFBD5AFF)
+    static let spot = dynamic(0x8A5200FF, 0xF0AE45FF) // what the app marked
     static let error = dynamic(0xC8152AFF, 0xFF5B62FF)
     static let line = dynamic(0x00000033, 0xFFFFFF30)
     static let rim = dynamic(0xFFFFFF99, 0xFFFFFF20)
@@ -175,12 +176,13 @@ struct WideKeyLabel<Symbol: View>: View {
 /** Number of a marker, drawn as on the paper. */
 struct MarkerRing: View {
     let number: Int
+    var color = Palette.pen
 
     var body: some View {
-        Text("\(number)").font(.custom("B612-Bold", fixedSize: 11)).foregroundStyle(Palette.pen)
+        Text("\(number)").font(.custom("B612-Bold", fixedSize: 11)).foregroundStyle(color)
             .lineLimit(1).minimumScaleFactor(0.6).padding(2)
             .frame(width: 20, height: 20)
-            .overlay(Circle().strokeBorder(Palette.pen, lineWidth: 2.5))
+            .overlay(Circle().strokeBorder(color, lineWidth: 2.5))
     }
 }
 

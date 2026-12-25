@@ -158,8 +158,11 @@ final class AppModel: ObservableObject {
         ble?.release()
         ble = nil
         if replay == nil {
-            let source: SampleSource = choice == .mitbih ? MitBihSource() :
+            var source: SampleSource = choice == .mitbih ? MitBihSource() :
                 EcgSimulator(seed: AppModel.now(), sampleRateHz: 130, bpm: 72, noiseUv: debug.noiseUv ?? 15, bpmVariation: 0.04)
+            #if DEBUG
+            if debug.cutSample { source = CutSample() }
+            #endif
             replay = ReplayH10(source: source, outagesMs: debug.outages)
         }
         return replay!.strap
@@ -311,6 +314,16 @@ final class AppModel: ObservableObject {
         try? JournalReader.shared.read(file: journal(id))
     }
 
+    /// Signal, gaps, markers and places of a whole recording, the same as in the report; read off the main thread.
+    func review(_ id: String) async -> Review? {
+        guard let item = recordings.first(where: { $0.id == id }) else { return nil }
+        let file = journal(id)
+        let (start, strap) = (item.date, item.strap)
+        return await Task.detached(priority: .userInitiated) {
+            (try? JournalReader.shared.read(file: file)).map { Review($0.report(start: start, strap: strap)) }
+        }.value
+    }
+
     /// The 6 s around the first marker, or the first 6 s; read off the main thread and kept until the file grows.
     func preview(_ item: RecordingSummary) async -> PaperContent? {
         if let known = previews[item.id], known.size == item.sizeBytes { return known.content }
@@ -392,8 +405,25 @@ extension JournalContents {
     func report(start: Date, strap: String?) -> ReportInput {
         let k = window(from: 0, count: sampleCount)
         let values = (0..<k.size).map { k.get(index: $0) }
+        let poor = poorSignal(values)
+        // what the report shows as disturbed is not searched, and what the search leaves out is shown as disturbed
+        let found = ReviewSpots.shared.analyse(
+            contents: self, excluded: poor.map { KotlinIntRange(start: Int32($0.lowerBound), endInclusive: Int32($0.upperBound - 1)) })
+        let unreadable = found.unreadable.map { Int($0.first)..<Int($0.last) + 1 }
         return ReportInput(start: start, strap: strap, rate: Int(sampleRateHz), values: values,
-                           markers: markers.map { Int($0.sampleIndex) }, poor: poorSignal(values))
+                           markers: markers.map { Int($0.sampleIndex) }, poor: joined(poor + unreadable),
+                           spots: found.spots.map { Spot(kind: Spot.Kind($0.kind), range: Int($0.start)..<Int($0.end), count: Int($0.count)) },
+                           searched: found.searched)
+    }
+
+    private func joined(_ ranges: [Range<Int>]) -> [Range<Int>] {
+        ranges.sorted { $0.lowerBound < $1.lowerBound }.reduce(into: []) { out, r in
+            if let last = out.last, r.lowerBound <= last.upperBound {
+                out[out.count - 1] = last.lowerBound..<max(last.upperBound, r.upperBound)
+            } else {
+                out.append(r)
+            }
+        }
     }
 
     /**
@@ -435,6 +465,17 @@ extension JournalContents {
             gaps: gaps.map { Int($0.afterIndex)..<Int($0.nextIndex) },
             scale: PaperScale(values: values)
         )
+    }
+}
+
+private extension Spot.Kind {
+    init(_ kind: SpotKind) {
+        switch kind {
+        case .earlyBeat: self = .earlyBeat
+        case .longPause: self = .longPause
+        case .irregular: self = .irregular
+        default: self = .pulseJump
+        }
     }
 }
 

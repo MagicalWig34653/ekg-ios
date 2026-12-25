@@ -1,9 +1,9 @@
 import UIKit
 
 /**
- * The PDF report of one recording: overview with the pulse over time, then 30 s of the trace around every marker set by
- * the user. Nothing is searched for and nothing is judged. A4 landscape, strips in true size (25 mm/s, 10 mm/mV),
- * unfiltered. Kept free of the core, so that it can be checked without the app.
+ * The PDF report of one recording: overview with the pulse over time, then 30 s of the trace around every place: the
+ * markers set by the user and what the app marked as worth a look. Nothing is judged. A4 landscape, strips in true size
+ * (25 mm/s, 10 mm/mV), unfiltered. Kept free of the core, so that it can be checked without the app.
  */
 /** A place the app marked by itself. The names say only what can be seen in the curve. */
 struct Spot: Equatable {
@@ -11,6 +11,40 @@ struct Spot: Equatable {
     var kind: Kind
     var range: Range<Int> // sample indices
     var count = 1
+}
+
+extension Spot.Kind {
+    var title: String {
+        switch self {
+        case .earlyBeat: "Schlag früher als erwartet"
+        case .longPause: "Lange Pause"
+        case .irregular: "Takt unregelmäßig"
+        case .pulseJump: "Plötzlicher Pulssprung"
+        }
+    }
+
+    /** What had to be seen in the curve. */
+    var rule: String {
+        switch self {
+        case .earlyBeat: "Abstand zum Schlag davor mehr als 20 % kürzer als der Schnitt der Schläge davor."
+        case .longPause: "Zwischen zwei Schlägen mehr als 2 Sekunden kein Schlag zu erkennen."
+        case .irregular: "Mindestens 30 Sekunden lang stark schwankende Abstände zwischen den Schlägen."
+        case .pulseJump: "Puls innerhalb weniger Sekunden um mehr als 30 Schläge je Minute verändert."
+        }
+    }
+}
+
+/** A marker or a spot; both are numbered together, by time, in the app and in the report. */
+struct Place: Identifiable {
+    var number: Int
+    var range: Range<Int>
+    var marker: Int? // the user's marker number
+    var spot: Spot?
+    var id: Int { number }
+    var title: String {
+        guard let spot else { return "Dein Marker \(marker ?? 0)" }
+        return spot.count > 1 ? "\(spot.kind.title) (\(spot.count)×)" : spot.kind.title
+    }
 }
 
 struct ReportInput {
@@ -25,51 +59,33 @@ struct ReportInput {
     var spots: [Spot] = []
     /** False: too short or too unquiet to be searched at all. */
     var searched = true
-}
 
-func reportPDF(_ input: ReportInput) -> Data { Report(input).data() }
-
-private let mm: CGFloat = 72 / 25.4
-private let page = CGRect(x: 0, y: 0, width: 297 * mm, height: 210 * mm)
-private let margin: CGFloat = 14 // mm, as are all positions below
-private let rightEdge: CGFloat = 283
-
-private let ink = UIColor(white: 0.08, alpha: 1)
-private let muted = UIColor(white: 0.35, alpha: 1)
-private let rule = UIColor(white: 0.65, alpha: 1)
-private let markerBlue = UIColor(red: 0.07, green: 0.33, blue: 0.72, alpha: 1)
-private let gridMinor = UIColor(red: 0.96, green: 0.85, blue: 0.83, alpha: 1)
-private let gridMajor = UIColor(red: 0.87, green: 0.62, blue: 0.59, alpha: 1)
-private let gapFill = UIColor(white: 0.86, alpha: 1)
-private let poorLine = UIColor(red: 0.66, green: 0.40, blue: 0.02, alpha: 1)
-
-private struct Report {
-    private let input: ReportInput
-    private let total: Int
-    private let markers: [Int]
-    private let gaps: [Range<Int>]
-    private let pulse: [(range: Range<Int>, bpm: Double?)]
-
-    private let firstPageRows = 7
-    private let nextPageRows = 21
-
-    init(_ input: ReportInput) {
-        self.input = input
-        total = input.values.count
+    var places: [Place] {
         // a marker set while nothing arrived sits right behind the last value
-        markers = input.markers.map { [count = input.values.count] in min($0, max(0, count - 1)) }.sorted()
+        let own = markers.map { min($0, max(0, values.count - 1)) }.sorted().enumerated()
+            .map { Place(number: 0, range: $1..<$1 + 1, marker: $0 + 1) }
+        return (own + spots.map { Place(number: 0, range: $0.range, spot: $0) })
+            .sorted { ($0.range.lowerBound, $0.marker == nil ? 1 : 0) < ($1.range.lowerBound, $1.marker == nil ? 1 : 0) }
+            .enumerated().map { var p = $1; p.number = $0 + 1; return p }
+    }
+
+    var gaps: [Range<Int>] {
         var gaps: [Range<Int>] = []
         var from: Int?
-        for (i, v) in input.values.enumerated() {
+        for (i, v) in values.enumerated() {
             if v == ReportInput.missing { from = from ?? i } else if let f = from { gaps.append(f..<i); from = nil }
         }
-        if let from { gaps.append(from..<input.values.count) }
-        self.gaps = gaps
-        let step = 10 * input.rate
-        pulse = stride(from: 0, to: input.values.count, by: step).map { at in
-            let range = at..<min(at + step, input.values.count)
-            let usable = range.count >= step / 2 && !gaps.contains { $0.overlaps(range) } && !input.poor.contains { $0.overlaps(range) }
-            return (range, usable ? Report.beatsPerMinute(input.values[range], rate: input.rate) : nil)
+        if let from { gaps.append(from..<values.count) }
+        return gaps
+    }
+
+    /** One value per 10 s; none where the signal is missing or poor. */
+    func pulse(gaps: [Range<Int>]) -> [(range: Range<Int>, bpm: Double?)] {
+        let step = 10 * rate
+        return stride(from: 0, to: values.count, by: step).map { at in
+            let range = at..<min(at + step, values.count)
+            let usable = range.count >= step / 2 && !gaps.contains { $0.overlaps(range) } && !poor.contains { $0.overlaps(range) }
+            return (range, usable ? ReportInput.beatsPerMinute(values[range], rate: rate) : nil)
         }
     }
 
@@ -90,11 +106,87 @@ private struct Report {
         let distances = zip(peaks.dropFirst(), peaks).map { $0 - $1 }.sorted()
         return 60 * Double(rate) / Double(distances[distances.count / 2])
     }
+}
+
+func reportPDF(_ input: ReportInput) -> Data { Report(input).data() }
+
+private let mm: CGFloat = 72 / 25.4
+private let page = CGRect(x: 0, y: 0, width: 297 * mm, height: 210 * mm)
+private let margin: CGFloat = 14 // mm, as are all positions below
+private let rightEdge: CGFloat = 283
+
+private let ink = UIColor(white: 0.08, alpha: 1)
+private let muted = UIColor(white: 0.35, alpha: 1)
+private let rule = UIColor(white: 0.65, alpha: 1)
+private let markerBlue = UIColor(red: 0.07, green: 0.33, blue: 0.72, alpha: 1)
+private let spotBrown = UIColor(red: 0.54, green: 0.32, blue: 0.00, alpha: 1)
+private let gridMinor = UIColor(red: 0.96, green: 0.85, blue: 0.83, alpha: 1)
+private let gridMajor = UIColor(red: 0.87, green: 0.62, blue: 0.59, alpha: 1)
+private let gapFill = UIColor(white: 0.86, alpha: 1)
+private let poorLine = UIColor(red: 0.66, green: 0.40, blue: 0.02, alpha: 1)
+
+private struct Report {
+    private let input: ReportInput
+    private let total: Int
+    private let places: [Place]
+    private let gaps: [Range<Int>]
+    private let pulse: [(range: Range<Int>, bpm: Double?)]
+    /** Start of each strip page and the places it was made for, in the order of the pages. */
+    private let sheets: [(from: Int, place: Place)]
+
+    private let firstPageRows = 7
+    private let nextPageRows = 21
+    private static let spotSheets = 40
+
+    init(_ input: ReportInput) {
+        self.input = input
+        total = input.values.count
+        places = input.places
+        gaps = input.gaps
+        pulse = input.pulse(gaps: input.gaps)
+        sheets = Report.sheets(places, total: input.values.count, rate: input.rate)
+    }
+
+    /** 30 s around the middle of the place; a longer one starts 5 s before it. */
+    private static func window(_ place: Place, total: Int, rate: Int) -> Int {
+        let length = min(30 * rate, total)
+        let wanted = place.range.count <= length
+            ? (place.range.lowerBound + place.range.upperBound) / 2 - length / 2
+            : place.range.lowerBound - 5 * rate
+        return max(0, min(wanted, total - length))
+    }
+
+    /**
+     * Every marker has its own page. A spot gets one unless it is to be seen on an earlier page already, and at most
+     * [spotSheets] of them do, so that a restless recording does not become a book.
+     */
+    private static func sheets(_ places: [Place], total: Int, rate: Int) -> [(from: Int, place: Place)] {
+        let length = min(30 * rate, total)
+        var shown = places.filter { $0.marker != nil }.map { window($0, total: total, rate: rate) }
+        var ofSpots = 0
+        return places.compactMap { place in
+            let from = window(place, total: total, rate: rate)
+            guard place.marker == nil else { return (from, place) }
+            let end = min(place.range.upperBound, place.range.lowerBound + 20 * rate)
+            guard ofSpots < spotSheets, !shown.contains(where: { $0 <= place.range.lowerBound && end <= $0 + length }) else { return nil }
+            shown.append(from)
+            ofSpots += 1
+            return (from, place)
+        }
+    }
+
+    /** The page on which a place is to be seen. */
+    private func sheetPage(_ place: Place) -> Int? {
+        let length = min(30 * input.rate, total)
+        let index = sheets.firstIndex { $0.place.number == place.number }
+            ?? sheets.firstIndex { $0.from <= place.range.lowerBound && place.range.lowerBound < $0.from + length }
+        return index.map { overviewPages + $0 + 1 }
+    }
 
     // MARK: Pages
 
-    private var overviewPages: Int { 1 + max(0, markers.count - firstPageRows + nextPageRows - 1) / nextPageRows }
-    private var pageCount: Int { overviewPages + markers.count }
+    private var overviewPages: Int { 1 + max(0, places.count - firstPageRows + nextPageRows - 1) / nextPageRows }
+    private var pageCount: Int { overviewPages + sheets.count }
 
     func data() -> Data {
         let format = UIGraphicsPDFRendererFormat()
@@ -109,13 +201,15 @@ private struct Report {
             }
             newPage("EKG-Aufzeichnung · Übersicht")
             overview(pdf.cgContext)
-            for first in stride(from: firstPageRows, to: markers.count, by: nextPageRows) {
+            for first in stride(from: firstPageRows, to: places.count, by: nextPageRows) {
                 newPage("EKG-Aufzeichnung · Übersicht (Fortsetzung)")
-                table(pdf.cgContext, rows: first..<min(first + nextPageRows, markers.count), top: 34)
+                table(pdf.cgContext, rows: first..<min(first + nextPageRows, places.count), top: 34)
             }
-            for n in markers.indices {
-                newPage("Marker \(n + 1) bei \(time(markers[n])) · \(clock(markers[n]))")
-                strips(pdf.cgContext, marker: n)
+            for sheet in sheets {
+                let place = sheet.place, at = place.range.lowerBound
+                let name = place.marker == nil ? place.spot!.kind.title : place.title
+                newPage("Stelle \(place.number) · \(name) bei \(time(at)) · \(clock(at))")
+                strips(pdf.cgContext, sheet.place, from: sheet.from)
             }
         }
     }
@@ -152,8 +246,8 @@ private struct Report {
         let usable = total == 0 ? 0 : (total - lost - poorSeconds) * 100 / total
         let tiles = [("Dauer", time(total)), ("Puls Mittel", mean), ("Puls min / max", span), ("Brauchbares Signal", total < 10 * input.rate ? "nicht geprüft" : "\(usable) %"),
                      ("Lücken", lost == 0 ? "keine" : time(lost)), ("Schlechtes Signal", poorSeconds == 0 ? "keins" : time(poorSeconds)),
-                     ("Marker", "\(markers.count)")]
-        let width = (rightEdge - margin - 6 * 3) / 7
+                     ("Deine Marker", "\(input.markers.count)"), ("Von der App", input.searched ? "\(input.spots.count)" : "–")]
+        let width = (rightEdge - margin - 7 * 3) / 8
         for (i, tile) in tiles.enumerated() {
             let x = margin + CGFloat(i) * (width + 3)
             let box = UIBezierPath(roundedRect: rect(x, 29, width, 16), cornerRadius: 4)
@@ -167,15 +261,28 @@ private struct Report {
         text("Puls über die Aufzeichnung (Schläge je Minute)", margin, 50, 10.5, bold: true)
         chart(g)
 
-        if markers.isEmpty {
+        let nothing = !input.searched
+            ? "Die App hat nicht nach Stellen gesucht: Die Aufzeichnung ist zu kurz oder das Signal zu unruhig."
+            : "Keine Stellen markiert. Das heißt nicht, dass es nichts zu sehen gibt: Die App kann Stellen übersehen."
+        if places.isEmpty {
             text("Du hast keine Marker gesetzt. Deshalb enthält dieser Bericht keine Kurvenstreifen.", margin, 120, 11, bold: true)
-            text("Die App sucht selbst keine Stellen. Die vollständige Kurve steht in der exportierten EDF+-Datei.", margin, 127, 10)
+            text(nothing, margin, 127, 10)
+            text("Die vollständige Kurve steht in der exportierten EDF+-Datei.", margin, 133, 10)
         } else {
-            table(g, rows: 0..<min(firstPageRows, markers.count), top: 114)
+            text("Stellen zum Nachschauen", margin, 109.5, 10.5, bold: true)
+            table(g, rows: 0..<min(firstPageRows, places.count), top: 114)
         }
 
-        text("Marker hast du selbst gesetzt, die App sucht keine Stellen. Puls je 10 s aus brauchbarem Signal.", margin, 174, 8.5)
-        text("Grau = Lücke (keine Werte empfangen). Schraffiert = schlechtes Signal (flach oder stark verrauscht).", margin, 178.5, 8.5)
+        if !places.isEmpty, input.spots.isEmpty { text(nothing.replacingOccurrences(of: "Keine Stellen", with: "Von der App keine Stellen"), margin, 169.5, 8.5) }
+        let omitted = places.filter { sheetPage($0) == nil }.count
+        if omitted > 0 {
+            text("Kurvenstreifen gibt es für deine Marker und für nur die ersten \(Report.spotSheets) Stellen der App; die ganze Kurve steht in der EDF+-Datei.",
+                 margin, 169.5, 8.5)
+        }
+        text("Blau: deine Marker. Braun: von der App an sichtbaren Merkmalen der Kurve markiert, keine Bewertung. Puls je 10 s aus brauchbarem Signal.",
+             margin, 174, 8.5)
+        text("Die App kann Stellen übersehen oder falsch markieren, erst recht bei Bewegung. Grau = Lücke. Schraffiert = Signal gestört, dort wird nicht gesucht.",
+             margin, 178.5, 8.5)
         if !gaps.isEmpty { text("Lücken: " + list(gaps), margin, 183, 8.5) }
         if !input.poor.isEmpty { text("Schlechtes Signal: " + list(input.poor), margin, 187.5, 8.5) }
     }
@@ -186,7 +293,7 @@ private struct Report {
     }
 
     private func chart(_ g: CGContext) {
-        let left = margin + 10, right = rightEdge - 4, top: CGFloat = 65, bottom: CGFloat = 104
+        let left = margin + 10, right = rightEdge - 4, top: CGFloat = 65, bottom: CGFloat = 102
         let known = pulse.compactMap(\.bpm)
         let low = (((known.min() ?? 60) - 5) / 20).rounded(.down) * 20
         let high = max(low + 40, (((known.max() ?? 100) + 5) / 20).rounded(.up) * 20)
@@ -220,42 +327,47 @@ private struct Report {
         path.lineWidth = 1
         path.stroke()
 
-        for (n, at) in markers.enumerated() {
-            line(x(at), 61, x(at), bottom, markerBlue, 1.2)
-            badge(n + 1, x(at), 58.5)
+        var taken = -CGFloat.infinity // numbers that would cover each other are left out; the line stays
+        for place in places {
+            let at = x(place.range.lowerBound), color = place.marker == nil ? spotBrown : markerBlue
+            line(at, 61, at, bottom, color, 1.2)
+            if at - taken >= 5.2 {
+                badge(place.number, at, 58.5, color)
+                taken = at
+            }
         }
     }
 
     private func table(_ g: CGContext, rows: Range<Int>, top: CGFloat) {
-        let columns: [(String, CGFloat)] = [("Nr.", margin + 2), ("Uhrzeit", margin + 32), ("Zeit in der Aufzeichnung", margin + 62),
-                                            ("Puls an der Stelle", margin + 120), ("Signal an der Stelle", margin + 165),
-                                            ("Seite", margin + 250)]
+        let columns: [(String, CGFloat)] = [("Nr.", margin + 2), ("Was markiert ist", margin + 12), ("Uhrzeit", margin + 100),
+                                            ("Zeit in der Aufzeichnung", margin + 125), ("Puls an der Stelle", margin + 172),
+                                            ("Signal an der Stelle", margin + 207), ("Seite", margin + 250)]
         for (title, x) in columns { text(title, x, top + 1.5, 8.5, bold: true) }
         line(margin, top + 7, rightEdge, top + 7, ink, 0.8)
         for (row, n) in rows.enumerated() {
-            let at = markers[n], y = top + 7 + CGFloat(row) * 6.8
+            let place = places[n], at = place.range.lowerBound, y = top + 7 + CGFloat(row) * 6.8
             let bpm = pulse.first { $0.range.contains(at) }?.bpm
             let signal = gaps.contains { $0.contains(at) } ? "Lücke" : input.poor.contains { $0.contains(at) } ? "schlecht" : "brauchbar"
-            badge(n + 1, columns[0].1 + 2.5, y + 3.4)
-            let cells = [clock(at), time(at), bpm.map { "\(Int($0.rounded()))" } ?? "–", signal, "\(overviewPages + n + 1)"]
+            badge(place.number, columns[0].1 + 2.5, y + 3.4, place.marker == nil ? spotBrown : markerBlue)
+            let what = place.marker == nil ? "\(place.title) · von der App" : place.title
+            let cells = [what, clock(at), time(at), bpm.map { "\(Int($0.rounded()))" } ?? "–", signal, sheetPage(place).map(String.init) ?? "–"]
             for (cell, column) in zip(cells, columns.dropFirst()) { text(cell, column.1, y + 1.7, 9) }
-            text("Marker \(n + 1)", columns[0].1 + 6, y + 1.7, 9)
             line(margin, y + 6.8, rightEdge, y + 6.8, rule, 0.4)
         }
     }
 
     // MARK: Strips
 
-    /** 30 s around the marker in three rows of 10 s. */
-    private func strips(_ g: CGContext, marker: Int) {
+    /** 30 s around the place in three rows of 10 s. */
+    private func strips(_ g: CGContext, _ place: Place, from: Int) {
         let row = 10 * input.rate
         let length = min(3 * row, total)
-        let from = max(0, min(markers[marker] - length / 2, total - length))
         text("30 Sekunden um die Stelle · 25 mm/s · 10 mm/mV · Eichzacke = 1 mV · ungefiltert, Nulllinie je Zeile ausgerichtet",
              margin, 28, 9)
+        if let spot = place.spot { text("Von der App markiert: " + spot.kind.rule, margin, 32.5, 9, bold: true, color: spotBrown) }
         for n in 0..<(length + row - 1) / row {
             let start = from + n * row
-            strip(g, start..<min(start + row, from + length), top: 37 + CGFloat(n) * 50)
+            strip(g, start..<min(start + row, from + length), top: 39 + CGFloat(n) * 50)
         }
     }
 
@@ -318,9 +430,21 @@ private struct Report {
             fill(rect(start + 0.3, top + 5.5, 31, 4.2), .white) // readable over a noisy trace
             text("schlechtes Signal", start + 1, top + 5.8, 8, bold: true, color: poorLine)
         }
-        for (n, at) in markers.enumerated() where range.contains(at) {
-            line(x(at), top, x(at), top + height, markerBlue, 1.2)
-            badge(n + 1, x(at), top)
+        // the app's places: a tinted stretch with a bracket, readable in black and white too
+        for place in places where place.marker == nil && place.range.overlaps(range) {
+            let part = place.range.clamped(to: range)
+            let start = x(part.lowerBound), end = max(x(part.upperBound), start + 1)
+            fill(rect(start, top, end - start, height), spotBrown.withAlphaComponent(0.14))
+            line(start, top + height - 1, end, top + height - 1, spotBrown, 1.2)
+            for (edge, inside) in [(start, place.range.lowerBound), (end, place.range.upperBound - 1)] where range.contains(inside) {
+                line(edge, top + height - 4, edge, top + height - 1, spotBrown, 1.2)
+            }
+            if range.contains(place.range.lowerBound) { badge(place.number, start, top, spotBrown) }
+        }
+        for place in places where place.marker != nil && range.contains(place.range.lowerBound) {
+            let at = x(place.range.lowerBound)
+            line(at, top, at, top + height, markerBlue, 1.2)
+            badge(place.number, at, top, markerBlue)
         }
         text("\(time(range.lowerBound))", left + 1, top + height - 4.5, 8)
         if cut { text("Ausschlag über den Rand abgeschnitten", left + width, top + height + 1, 7.5, color: muted, align: .right) }
@@ -383,8 +507,8 @@ private struct Report {
         g.restoreGState()
     }
 
-    private func badge(_ number: Int, _ x: CGFloat, _ y: CGFloat) {
-        markerBlue.setFill()
+    private func badge(_ number: Int, _ x: CGFloat, _ y: CGFloat, _ color: UIColor) {
+        color.setFill()
         UIBezierPath(ovalIn: rect(x - 2.5, y - 2.5, 5, 5)).fill()
         text("\(number)", x, y - 1.6, 7.5, bold: true, color: .white, align: .center)
     }

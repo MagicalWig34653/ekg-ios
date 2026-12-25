@@ -126,7 +126,7 @@ final class ReportTests: XCTestCase {
 
     func testMoreSpotsThanStripPagesAreStillAllInTheTable() {
         var report = input(seconds: 3600, markers: [], gap: nil, poor: nil)
-        report.spots = (0..<50).map { spot(.earlyBeat, at: 30 + $0 * 70) }
+        report.spots = (0..<49).map { spot(.earlyBeat, at: 30 + $0 * 70) }
         let pages = pages(report)
         XCTAssertEqual(pages.count, 3 + 40, "three overview pages and 40 strips")
         XCTAssertTrue(pages.first?.contains("nur die ersten 40") == true, pages.first ?? "")

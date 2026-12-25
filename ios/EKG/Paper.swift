@@ -5,11 +5,18 @@ struct PaperContent {
     var values: [Int16] = []
     var origin = 0 // index of values[0]
     var markers: [PaperMarker] = []
+    var spots: [PaperSpot] = []
     var gaps: [Range<Int>] = []
     var scale = PaperScale()
     var gapName = "Lücke"
     /// Printed along the paper: this is not anybody's ECG.
     var stamp: String?
+}
+
+/** A stretch the app marked; [number] as in the list of places. */
+struct PaperSpot {
+    var range: Range<Int>
+    var number: Int
 }
 
 /**
@@ -40,8 +47,10 @@ struct PaperView: View {
             func x(_ index: Double) -> Double { (index - from) * perValue }
             grid(ctx, size, x)
             stamps(ctx, size, x)
+            for spot in content.spots { tint(spot, ctx, size, x) }
             trace(ctx, size, x)
             for gap in content.gaps { draw(gap, ctx, size, x) }
+            for spot in content.spots { label(spot, ctx, size, x) }
             for marker in content.markers { draw(marker, ctx, size, x) }
         }
         .background(Palette.paper)
@@ -116,6 +125,27 @@ struct PaperView: View {
             .applying(CGAffineTransform(rotationAngle: -0.2).concatenating(CGAffineTransform(translationX: at, y: 15)))
         ctx.stroke(ring, with: .color(Palette.pen), lineWidth: 2)
         ctx.draw(Text("\(marker.number)").font(.custom("B612-Bold", fixedSize: 12)).foregroundColor(Palette.pen), at: CGPoint(x: at, y: 15))
+    }
+
+    private func tint(_ spot: PaperSpot, _ ctx: GraphicsContext, _ size: CGSize, _ x: (Double) -> Double) {
+        let left = max(x(Double(spot.range.lowerBound)), -4), right = min(x(Double(spot.range.upperBound)), size.width + 4)
+        guard right > left else { return }
+        ctx.fill(Path(CGRect(x: left, y: 0, width: right - left, height: size.height)), with: .color(Palette.spot.opacity(0.18)))
+        var line = Path()
+        line.move(to: CGPoint(x: left, y: size.height - 3))
+        line.addLine(to: CGPoint(x: right, y: size.height - 3))
+        ctx.stroke(line, with: .color(Palette.spot), lineWidth: 3)
+    }
+
+    /// Lower than a marker's ring, so that both can be read; it stays in view while a long stretch passes.
+    private func label(_ spot: PaperSpot, _ ctx: GraphicsContext, _ size: CGSize, _ x: (Double) -> Double) {
+        let left = x(Double(spot.range.lowerBound)), right = x(Double(spot.range.upperBound))
+        guard right > 0, left < size.width else { return }
+        let at = min(max(left + 11, 14), max(right - 11, 14))
+        let ring = Path(ellipseIn: CGRect(x: at - 11, y: 30, width: 22, height: 20))
+        ctx.fill(ring, with: .color(Palette.paper))
+        ctx.stroke(ring, with: .color(Palette.spot), lineWidth: 2)
+        ctx.draw(Text("\(spot.number)").font(.custom("B612-Bold", fixedSize: 12)).foregroundColor(Palette.spot), at: CGPoint(x: at, y: 40))
     }
 
     /// Below the trace, every 4 s, so that at least one is always in view.
