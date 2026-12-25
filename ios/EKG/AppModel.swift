@@ -360,7 +360,8 @@ final class AppModel: ObservableObject {
         let result: Result<[URL], Error> = await Task.detached {
             if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
             do {
-                let r = try Exporter.shared.export(journal: source, outDir: out, baseName: name)
+                let r = try Exporter.shared.export(journal: source, outDir: out, baseName: name,
+                                                   device: "iPhone-EKG", tapLabel: "Marker-Taste")
                 return .success([r.edf, r.csv, r.events, r.checksums].map { URL(fileURLWithPath: $0.path) })
             } catch {
                 return .failure(error)
