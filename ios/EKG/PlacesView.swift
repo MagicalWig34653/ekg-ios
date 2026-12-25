@@ -47,7 +47,8 @@ struct PlacesStrip: View {
         if !running && review.disturbed > 0 {
             Text("\(review.disturbed) % nicht durchsucht (Signal gestört)").font(.footnote).foregroundStyle(Palette.paperMuted)
         }
-        status(review, places).accessibilityIdentifier("placesStatus").fixedSize(horizontal: false, vertical: true)
+        status(review, places).font(.footnote).foregroundStyle(Palette.paperMuted)
+            .fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("placesStatus")
         LazyVStack(spacing: 0) {
             ForEach(places.indices, id: \.self) { i in row(review, places, i) }
         }
