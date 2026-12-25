@@ -102,7 +102,7 @@ private struct RecordingStrip: View {
         }
         .rotationEffect(.degrees(falling ? 5 : 0))
         .offset(x: falling ? 20 : 0, y: falling ? -160 : 0)
-        .task(id: item.sizeBytes) { preview = await model.preview(item) }
+        .task(id: item.sizeBytes, priority: .utility) { preview = await model.preview(item) }
         .onAppear {
             guard item.id == model.justFinished, !model.dropped, !calm else { return }
             model.dropped = true

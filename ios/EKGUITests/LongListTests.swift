@@ -11,7 +11,7 @@ final class LongListTests: XCTestCase {
     /// Longest time the main thread may be blocked in one piece.
     private let limit = 350
     private var seen = 0
-    private var phases: [(name: String, longest: Int)] = []
+    private var phases: [(name: String, stalls: [Int])] = []
 
     override func setUp() {
         continueAfterFailure = false
@@ -61,10 +61,10 @@ final class LongListTests: XCTestCase {
         tab("Aufzeichnungen")
         phase("delete it and switch tabs")
 
-        print("MEASURE launch=\(launchMs)ms " + phases.map { "[\($0.name): \($0.longest)ms]" }.joined(separator: " "))
+        print("MEASURE launch=\(launchMs)ms " + phases.map { "[\($0.name): \($0.stalls)ms]" }.joined(separator: " "))
         XCTAssertTrue((0..<1000).contains(launchMs), "the launch reads the recordings on the main thread: \(launchMs) ms")
         for p in phases {
-            XCTAssertLessThan(p.longest, limit, "main thread blocked during: \(p.name)")
+            XCTAssertLessThan(p.stalls.max() ?? 0, limit, "main thread blocked during: \(p.name)")
         }
     }
 
@@ -108,7 +108,7 @@ final class LongListTests: XCTestCase {
     private func phase(_ name: String) {
         Thread.sleep(forTimeInterval: 0.3) // the app logs a block only once its timer runs again
         let all = times("stall")
-        phases.append((name, all.dropFirst(seen).max() ?? 0))
+        phases.append((name, Array(all.dropFirst(seen))))
         seen = all.count
     }
 

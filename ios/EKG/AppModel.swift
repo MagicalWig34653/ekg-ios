@@ -41,8 +41,11 @@ final class AppModel: ObservableObject {
     @Published private(set) var noticeAccepted: Bool
     @Published private(set) var choice: StrapChoice
     @Published private(set) var recordings: [RecordingSummary] = []
+    /// Set only while there is nothing to show yet: publishing it redraws every screen.
     @Published private(set) var readingList = false
+    private var reading = false
     private var listStale = false
+    private let previewReader = PreviewReader()
     /// Files that were there at launch: any of them may have been left open and is repaired before the first list.
     private var leftovers: Set<String> = []
     /// The opened recording (path of the list).
@@ -326,8 +329,9 @@ final class AppModel: ObservableObject {
     /// Reads the list beside the main thread; asked again meanwhile, it reads once more and drops the outdated answer.
     func refreshList() {
         listStale = true
-        guard !readingList else { return }
-        readingList = true
+        guard !reading else { return }
+        reading = true
+        if recordings.isEmpty { readingList = true }
         Task {
             while listStale {
                 listStale = false
@@ -340,9 +344,10 @@ final class AppModel: ObservableObject {
                     return store.list()
                 }.value
                 leftovers = []
-                if !listStale { recordings = list }
+                if !listStale && list != recordings { recordings = list }
             }
-            readingList = false
+            reading = false
+            if readingList { readingList = false }
         }
     }
 
@@ -359,12 +364,7 @@ final class AppModel: ObservableObject {
     func preview(_ item: RecordingSummary) async -> PaperContent? {
         if let known = previews[item.id], known.size == item.sizeBytes { return known.content }
         let file = journal(item.id)
-        let content: PaperContent? = await Task.detached(priority: .userInitiated) {
-            guard let c = try? JournalReader.shared.read(file: file), c.sampleCount > 0 else { return nil }
-            let slots = Int(6 * LivePaper.rate)
-            let marker = c.markers.first.map { Int($0.sampleIndex) } ?? 0
-            return c.paper(from: max(0, min(marker - slots / 2, Int(c.sampleCount) - slots)), slots: slots)
-        }.value
+        let content = await previewReader.read(file)
         if let content { previews[item.id] = Preview(size: item.sizeBytes, content: content) }
         return content
     }
@@ -419,6 +419,17 @@ final class AppModel: ObservableObject {
             recordings.removeAll { $0.id == id } // gone at once, not only when the list has been read again
         } catch { self.error = "Löschen ist gescheitert." }
         refreshList()
+    }
+}
+
+/** One preview at a time: each needs its whole file, and several at once take the processor from the screen. */
+private actor PreviewReader {
+    func read(_ file: PlatformFile) -> PaperContent? {
+        // a strip that has been scrolled away is not read any more
+        guard !Task.isCancelled, let c = try? JournalReader.shared.read(file: file), c.sampleCount > 0 else { return nil }
+        let slots = Int(6 * LivePaper.rate)
+        let marker = c.markers.first.map { Int($0.sampleIndex) } ?? 0
+        return c.paper(from: max(0, min(marker - slots / 2, Int(c.sampleCount) - slots)), slots: slots)
     }
 }
 
