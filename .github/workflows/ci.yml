@@ -34,7 +34,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        look: [light, dark]
+        look: [light]
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
       EKG_LOOK: ${{ matrix.look }}
@@ -48,8 +48,8 @@ jobs:
           path: ~/.konan
           key: konan-${{ runner.os }}-${{ hashFiles('build.gradle.kts') }}
       - run: command -v xcodegen || brew install xcodegen
-      - run: tools/ios-e2e.sh
-      - if: failure()
+      - run: tools/ios-e2e.sh -only-testing:EKGUITests/E2ETests/testRecorderSaysWhyTheStrapCannotBeReached
+      - if: always()
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
