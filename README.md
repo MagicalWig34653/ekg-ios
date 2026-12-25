@@ -1,6 +1,7 @@
 # EKG für iPhone
 
-iPhone-App (SwiftUI), die das EKG eines Brustgurts Polar H10 aufzeichnet, anzeigt und als EDF+ und CSV exportiert.
+iPhone-App (SwiftUI), die das EKG eines Brustgurts Polar H10 aufzeichnet, anzeigt und als PDF, EDF+ und CSV exportiert.
+Das PDF zeigt den Pulsverlauf und je selbst gesetztem Marker 30 Sekunden Kurve; die App sucht selbst keine Stellen.
 Ohne Gurt läuft sie mit deutlich gestempelten Beispieldaten.
 
 **Kein Medizinprodukt.** Die App stellt keine Diagnose und ersetzt keine ärztliche Untersuchung. Bei Beschwerden zum Arzt, im Notfall 112.

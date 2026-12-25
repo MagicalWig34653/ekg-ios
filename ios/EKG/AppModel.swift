@@ -341,24 +341,34 @@ final class AppModel: ObservableObject {
         return Exporter.shared.baseName(localStamp: stamp.string(from: item.date), strap: item.strap)
     }
 
-    /// Files of an earlier export, so they can be shared again; empty unless all four are still there.
+    /// Files of an earlier export, so they can be shared again; empty unless all of them are still there.
     func exportedFiles(_ item: RecordingSummary) -> [URL] {
         let name = exportName(item)
-        let files = [".edf", ".csv", ".ereignisse.csv", ".sha256"].map { exportDir.appendingPathComponent(name + $0) }
+        let files = [".pdf", ".edf", ".csv", ".ereignisse.csv", ".sha256"].map { exportDir.appendingPathComponent(name + $0) }
         return item.exported && files.allSatisfy { FileManager.default.fileExists(atPath: $0.path) } ? files : []
     }
 
-    /** EDF+, CSV, events and checksum into the app's folder (Files › On My iPhone › EKG). */
+    /** PDF report, EDF+, CSV, events and checksum into the app's folder (Files › On My iPhone › EKG). */
     func export(_ item: RecordingSummary) async -> Result<[URL], Error> {
         let name = exportName(item)
         let source = journal(item.id)
         let out = PlatformFile(path: debug.exportFails ? recordingsDir.appendingPathComponent("\(item.id).journal").path : exportDir.path)
         let delay = debug.exportSeconds
+        let pdf = exportDir.appendingPathComponent(name + ".pdf")
+        let (start, strap) = (item.date, item.strap)
         let result: Result<[URL], Error> = await Task.detached {
             if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
             do {
                 let r = try Exporter.shared.export(journal: source, outDir: out, baseName: name)
-                return .success([r.edf, r.csv, r.events, r.checksums].map { URL(fileURLWithPath: $0.path) })
+                let files = [r.edf, r.csv, r.events, r.checksums].map { URL(fileURLWithPath: $0.path) }
+                do {
+                    let report = try JournalReader.shared.read(file: source).report(start: start, strap: strap)
+                    try reportPDF(report).write(to: pdf, options: .atomic)
+                } catch { // all or nothing
+                    files.forEach { try? FileManager.default.removeItem(at: $0) }
+                    throw error
+                }
+                return .success([pdf] + files)
             } catch {
                 return .failure(error)
             }
@@ -378,6 +388,43 @@ final class AppModel: ObservableObject {
 }
 
 extension JournalContents {
+    /** Everything the PDF report draws. */
+    func report(start: Date, strap: String?) -> ReportInput {
+        let k = window(from: 0, count: sampleCount)
+        let values = (0..<k.size).map { k.get(index: $0) }
+        return ReportInput(start: start, strap: strap, rate: Int(sampleRateHz), values: values,
+                           markers: markers.map { Int($0.sampleIndex) }, poor: poorSignal(values))
+    }
+
+    /**
+     * Where the contact was poor, by the same monitor as during the recording, fed second by second. It switches after
+     * three equal windows, so a change is dated back to where those began.
+     */
+    private func poorSignal(_ values: [Int16]) -> [Range<Int>] {
+        var now: Int64 = 0
+        let monitor = ContactMonitor(sampleRateHz: sampleRateHz, clock: { KotlinLong(value: now) })
+        let rate = Int(sampleRateHz)
+        var ranges: [Range<Int>] = []
+        var since: Int?
+        for second in 0..<(values.count + rate - 1) / rate {
+            let present = values[second * rate..<min((second + 1) * rate, values.count)].filter { $0 != ReportInput.missing }
+            guard !present.isEmpty else { continue }
+            let packet = KotlinShortArray(size: Int32(present.count))
+            for (i, v) in present.enumerated() { packet.set(index: Int32(i), value: v) }
+            now = Int64(second) * 1000
+            monitor.feed(values: packet)
+            let state = monitor.state()
+            if state == .poor, since == nil {
+                since = ranges.isEmpty && second < 10 ? 0 : max(ranges.last?.upperBound ?? 0, (second - 3) * rate)
+            } else if state == .good, let from = since {
+                ranges.append(from..<max(from + rate, (second - 2) * rate))
+                since = nil
+            }
+        }
+        if let since { ranges.append(since..<values.count) }
+        return ranges
+    }
+
     /** A section of the recording as paper. */
     func paper(from: Int, slots: Int) -> PaperContent {
         let k = window(from: Int32(from), count: Int32(max(0, min(slots, Int(sampleCount) - from))))
