@@ -81,7 +81,7 @@ private enum Ink {
     static let text = color(0xF3F3F1), muted = color(0xB3B4B8)
     static let green = color(0x33B06C), red = color(0xFF5B62), amber = color(0xFFBD5A), orange = color(0xFF6A1A)
     static let keyTop = color(0x3F4044), keyBottom = color(0x2C2D30)
-    static let askTop = color(0xFF8C40), askBottom = color(0xEA530A), onAsk = color(0x2B0F00)
+    static let askTop = color(0xFF8C40), askBottom = color(0xEA530A), onAsk = color(0x2B0F00), askEdge = color(0x9A3603)
     static let recordings = URL(string: "ekg://recordings")!
 
     static func dots(_ size: CGFloat) -> Font { .custom("Doto-Black", fixedSize: size) }
@@ -318,6 +318,7 @@ private struct Key: View {
                 } else {
                     shape.fill(LinearGradient(colors: asking ? [Ink.askTop, Ink.askBottom] : [Ink.keyTop, Ink.keyBottom],
                                               startPoint: .top, endPoint: .bottom))
+                        .shadow(color: asking ? Ink.askEdge : .black, radius: 0, y: 3) // the edge of a physical key
                 }
             }
             .contentShape(shape)
