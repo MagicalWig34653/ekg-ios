@@ -107,6 +107,7 @@ extension E2ETests {
         systemShot("48-lock-without-pulse")
         unlock()
         app.activate()
+        Thread.sleep(forTimeInterval: 3) // a tap while the app is still sliding in is swallowed
         stop()
     }
 
