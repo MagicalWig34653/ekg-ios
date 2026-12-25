@@ -96,7 +96,7 @@ private struct PulseChart: View {
         let known = review.pulse.compactMap(\.bpm)
         if let low = known.min(), let high = known.max() {
             VStack(alignment: .leading, spacing: 2) {
-                Text("Puls \(Int(low.rounded()))–\(Int(high.rounded())) Schläge je Minute").font(.footnote)
+                Text("Puls \(Int(low.rounded()) == Int(high.rounded()) ? "\(Int(low.rounded()))" : "\(Int(low.rounded()))–\(Int(high.rounded()))") Schläge je Minute").font(.footnote)
                 Canvas { ctx, size in draw(ctx, size, low: low - 5, high: high + 5) }
                     .frame(height: 90)
                 Ends {
