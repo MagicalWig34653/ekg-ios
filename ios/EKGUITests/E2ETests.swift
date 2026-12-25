@@ -85,7 +85,9 @@ final class E2ETests: XCTestCase {
         }
         XCTAssertTrue(app.buttons["Teilen"].exists)
         let top = trace.frame.minY
-        trace.swipeUp()
+        // on a busy machine a single swipe can get lost
+        for _ in 1...3 where trace.frame.minY >= top - 50 { trace.swipeUp() }
+        if trace.frame.minY >= top - 50 { shot("08-not-scrolled") }
         XCTAssertLessThan(trace.frame.minY, top - 50, "the page does not scroll")
         shot("08-exported")
 
