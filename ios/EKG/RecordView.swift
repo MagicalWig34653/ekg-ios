@@ -74,7 +74,7 @@ struct RecordView: View {
                 DisplayPair(left: "gespeichert", right: summary(f))
             default:
                 Ends(alignment: .center) {
-                    SavedDots(text: f.savedText ?? "")
+                    SavedDots(text: f.savedText ?? "", seconds: f.secondsSinceSave?.intValue)
                 } trailing: {
                     Text(summary(f)).foregroundStyle(Palette.displayText).accessibilityIdentifier("displaySummary")
                 }
@@ -92,7 +92,7 @@ struct RecordView: View {
     }
 
     private func summary(_ f: Field) -> String {
-        "\(f.gapText == "keine" ? "keine Lücken" : "Lücken \(f.gapText)") · \(f.markerCount) Marker"
+        "\(f.gapCount == 0 ? "keine Lücken" : "Lücken \(f.gapText)") · \(f.markerCount) Marker"
     }
 
     // MARK: Notes under the paper
@@ -101,7 +101,7 @@ struct RecordView: View {
     private func notes(_ f: Field) -> some View {
         VStack(spacing: 8) {
             if let warning = f.storageWarning {
-                let failing = warning.hasPrefix("Speichern")
+                let failing = f.storageWarningKind == .writeFailed
                 Note(text: "⚠ \(warning)" + (failing ? "" : " Bitte Platz schaffen: Ist der Speicher voll, wird nichts mehr gesichert."),
                      color: Palette.warn)
                 if !failing {
@@ -124,10 +124,10 @@ struct RecordView: View {
                     + "Startest du schon jetzt, beginnt das EKG erst mit dem Gurt."
             }
         case .asking:
-            let left = f.headline.replacingOccurrences(of: "Wirklich stoppen? ", with: "")
-            return "\(left) Ohne zweites Tippen läuft die Aufzeichnung weiter."
+            let left = f.stopConfirmRemainingSec?.intValue ?? 0
+            return "Noch \(left) s. Ohne zweites Tippen läuft die Aufzeichnung weiter."
         case .stopped:
-            let left = f.detail?.split(separator: " ").dropFirst().first.map(String.init) ?? "" // "Noch 4:58 min: …"
+            let left = Format.shared.short(sec: Double(f.resumeRemainingSec?.intValue ?? 0))
             return "Weiter aufzeichnen geht noch \(left) min, in derselben Aufzeichnung."
         case .running:
             if f.kind == .strapLost { return "\(f.headline) \(f.detail ?? "")" }
@@ -196,10 +196,10 @@ struct ContactText {
 
 /** One dot per second since the last save (every 5 s); green right after saving. */
 private struct SavedDots: View {
-    let text: String // "gesichert vor 3 s", before the first save "gesichert wird schon"
+    let text: String // spoken as it is
+    let seconds: Int? // nil before the first save
 
     var body: some View {
-        let seconds = text.split(separator: " ").compactMap { Int($0) }.first
         HStack(spacing: 5) {
             ForEach(0..<5, id: \.self) { i in
                 Circle().fill(seconds == 0 ? Palette.displaySaved : i <= seconds ?? -1 ? Palette.displayText : Palette.displayOff)
