@@ -324,7 +324,10 @@ final class AppModel: ObservableObject {
         }
         guard paper.end != cleanedEnd else { return }
         cleanedEnd = paper.end
-        live.cleaned = Cleaned(paper.history, known: livePattern, origin: paper.historyOrigin)
+        var result = Cleaned(paper.history, known: livePattern, origin: paper.historyOrigin)
+        // the learned shape fits no beat any more (strap moved or turned): learn again, if there is a quiet stretch
+        if result?.beats.isEmpty == true { result = Cleaned(paper.history, origin: paper.historyOrigin) ?? result }
+        live.cleaned = result
         livePattern = live.cleaned?.pattern ?? livePattern
     }
 

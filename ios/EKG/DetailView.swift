@@ -117,7 +117,7 @@ struct DetailView: View {
             let slots = Int(window * rate)
             let paper = paper(c, item, slots)
             if cannotClean {
-                Note(text: "⚠ Kein ruhiges Stück gefunden: Diese Aufzeichnung lässt sich nicht bereinigen. Unten steht Roh.",
+                Note(text: "⚠ Kein ruhiges Stück: lässt sich nicht bereinigen.",
                      color: Palette.warn)
                     .padding(.top, 14)
             } else {
