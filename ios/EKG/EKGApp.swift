@@ -50,7 +50,7 @@ struct RootView: View {
                     model.tab = .list
                     model.opened = [item.id]
                 }
-                Button("OK", role: .cancel) { model.acknowledgeAbort() }
+                Button("Schließen", role: .cancel) { model.acknowledgeAbort() }
             } message: { item in
                 Text("Die App wurde während der Aufzeichnung beendet. Gespeichert ist alles vom \(item.date.full) "
                      + "bis \(item.end.clockTime). Danach wurde nichts mehr aufgezeichnet.")
