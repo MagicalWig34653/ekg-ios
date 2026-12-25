@@ -252,7 +252,7 @@ final class E2ETests: XCTestCase {
         played(["keyPress", "recordingStarted", "failure", "marker"])
     }
 
- every one it plays; the simulator cannot vibrate)
+    // MARK: Haptics (the app writes down every one it plays; the simulator cannot vibrate)
 
     func testHapticsFollowTheEventsAndNeverTheHeartbeat() {
         launch("-reset", "-outage", "20-32", "-hapticLog", hapticLog)
