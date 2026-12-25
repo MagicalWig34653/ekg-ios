@@ -5,11 +5,19 @@ struct PaperContent {
     var values: [Int16] = []
     var origin = 0 // index of values[0]
     var markers: [PaperMarker] = []
+    var spots: [PaperSpot] = []
     var gaps: [Range<Int>] = []
+    var poor: [Range<Int>] = [] // disturbed signal, not searched
     var scale = PaperScale()
     var gapName = "Lücke"
     /// Printed along the paper: this is not anybody's ECG.
     var stamp: String?
+}
+
+/** A stretch the app marked; [number] as in the list of places. */
+struct PaperSpot {
+    var range: Range<Int>
+    var number: Int
 }
 
 /**
@@ -40,8 +48,11 @@ struct PaperView: View {
             func x(_ index: Double) -> Double { (index - from) * perValue }
             grid(ctx, size, x)
             stamps(ctx, size, x)
+            for spot in content.spots { tint(spot, ctx, size, x) }
             trace(ctx, size, x)
+            for part in content.poor { disturbed(part, ctx, size, x) }
             for gap in content.gaps { draw(gap, ctx, size, x) }
+            for spot in content.spots { label(spot, ctx, size, x) }
             for marker in content.markers { draw(marker, ctx, size, x) }
         }
         .background(Palette.paper)
@@ -86,6 +97,21 @@ struct PaperView: View {
         ctx.stroke(path, with: .color(Palette.ink), style: StrokeStyle(lineWidth: small ? 1.3 : 1.7, lineJoin: .round))
     }
 
+    /// Measured, but too disturbed to be searched: a hatched band under the trace, with words.
+    private func disturbed(_ part: Range<Int>, _ ctx: GraphicsContext, _ size: CGSize, _ x: (Double) -> Double) {
+        let left = max(x(Double(part.lowerBound)), -4), right = min(x(Double(part.upperBound)), size.width + 4)
+        guard right - left > 1, !small else { return }
+        let band = CGRect(x: left, y: size.height - 12, width: right - left, height: 12)
+        Hatching.draw(ctx, band, Palette.paperMuted)
+        let text = ctx.resolve(Text("Signal gestört").font(.custom("B612-Bold", fixedSize: 12)).foregroundColor(Palette.ink))
+        let box = text.measure(in: size)
+        let visible = min(right, size.width - 14)
+        guard box.width + 12 < visible - max(left, 0) else { return }
+        let middle = (max(left, 0) + visible) / 2
+        ctx.fill(Path(CGRect(x: middle - box.width / 2 - 4, y: size.height - 32, width: box.width + 8, height: 18)), with: .color(Palette.paper))
+        ctx.draw(text, at: CGPoint(x: middle, y: size.height - 23))
+    }
+
     /// Nothing was measured here: blank paper in a dashed frame.
     private func draw(_ gap: Range<Int>, _ ctx: GraphicsContext, _ size: CGSize, _ x: (Double) -> Double) {
         let left = max(x(Double(gap.lowerBound)), -4), right = min(x(Double(gap.upperBound)), size.width + 4)
@@ -118,6 +144,27 @@ struct PaperView: View {
         ctx.draw(Text("\(marker.number)").font(.custom("B612-Bold", fixedSize: 12)).foregroundColor(Palette.pen), at: CGPoint(x: at, y: 15))
     }
 
+    private func tint(_ spot: PaperSpot, _ ctx: GraphicsContext, _ size: CGSize, _ x: (Double) -> Double) {
+        let left = max(x(Double(spot.range.lowerBound)), -4), right = min(x(Double(spot.range.upperBound)), size.width + 4)
+        guard right > left else { return }
+        ctx.fill(Path(CGRect(x: left, y: 0, width: right - left, height: size.height)), with: .color(Palette.spot.opacity(0.18)))
+        var line = Path()
+        line.move(to: CGPoint(x: left, y: size.height - 3))
+        line.addLine(to: CGPoint(x: right, y: size.height - 3))
+        ctx.stroke(line, with: .color(Palette.spot), lineWidth: 3)
+    }
+
+    /// Lower than a marker's ring, so that both can be read; it stays in view while a long stretch passes.
+    private func label(_ spot: PaperSpot, _ ctx: GraphicsContext, _ size: CGSize, _ x: (Double) -> Double) {
+        let left = x(Double(spot.range.lowerBound)), right = x(Double(spot.range.upperBound))
+        guard right > 0, left < size.width else { return }
+        let at = min(max(left + 11, 14), max(right - 11, 14))
+        let ring = Path(ellipseIn: CGRect(x: at - 11, y: 30, width: 22, height: 20))
+        ctx.fill(ring, with: .color(Palette.paper))
+        ctx.stroke(ring, with: .color(Palette.spot), lineWidth: 2)
+        ctx.draw(Text("\(spot.number)").font(.custom("B612-Bold", fixedSize: 12)).foregroundColor(Palette.spot), at: CGPoint(x: at, y: 40))
+    }
+
     /// Below the trace, every 4 s, so that at least one is always in view.
     private func stamps(_ ctx: GraphicsContext, _ size: CGSize, _ x: (Double) -> Double) {
         guard let stamp = content.stamp, !small else { return }
@@ -132,6 +179,20 @@ struct PaperView: View {
             c.stroke(Path(roundedRect: frame, cornerRadius: 3), with: .color(Palette.error), lineWidth: 1.5)
             c.draw(text, at: .zero)
         }
+    }
+}
+
+/** Slanted lines: disturbed signal, told from a gap without colour. Used by the curve and the pulse chart. */
+enum Hatching {
+    static func draw(_ ctx: GraphicsContext, _ area: CGRect, _ color: Color) {
+        var c = ctx
+        c.clip(to: Path(area))
+        var lines = Path()
+        for x in stride(from: area.minX - area.height, through: area.maxX, by: 6) {
+            lines.move(to: CGPoint(x: x, y: area.maxY))
+            lines.addLine(to: CGPoint(x: x + area.height, y: area.minY))
+        }
+        c.stroke(lines, with: .color(color), lineWidth: 1)
     }
 }
 

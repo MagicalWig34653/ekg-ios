@@ -42,6 +42,30 @@ Helles Gerätegehäuse mit erhabenen Tasten, schwarze Punktanzeige, laufendes Sc
 | 24.12.2026 | Ein Testlauf ist entweder hell oder dunkel (Startargument `-look`), zwei getrennte Jobs auf GitHub | die ganzen Abläufe laufen wirklich in beiden Ansichten, und beide Jobs gleichzeitig |
 | 24.12.2026 | App-Icon „Punktmatrix“ in drei Fassungen (Standard, dunkel, getönt). In der App liegen die von Lino gewählten Vorlagen mit mehr Rand unverändert; `ios/icon.swift` zeichnet sie nach. `tools/ios-e2e.sh` prüft am gebauten Paket, dass alle drei darin sind | Linos Wahl; ersetzt das blaue Übergangsbild |
 
+## PDF-Bericht
+
+| Datum | Entscheidung | Grund |
+|---|---|---|
+| 25.12.2026 | Das PDF ist die fünfte Datei des bestehenden Exports, ohne eigene Taste; antippen öffnet es in der Vorschau des Systems, dort lässt es sich auch einzeln teilen. Alles oder nichts wie bisher | jede Funktion genau einmal; an die Praxis schickt man das PDF, nicht die Messwerte |
+| 25.12.2026 | Gezeichnet wird in `ios/EKG/Report.swift` ohne den Kern, damit ein Test es ohne App prüft. A4 quer, 25 mm/s und 10 mm/mV, ungefiltert; Streifen an eigenen Markern und Stellen der App (siehe unten) | die App bewertet nichts |
+| 25.12.2026 | Schlechtes Signal bestimmt der `ContactMonitor` des Kerns, Sekunde für Sekunde; Beginn und Ende werden um seine drei Fenster zurückdatiert. Lücken sind getrennt (grau), schlechtes Signal schraffiert | dieselbe Regel wie während der Aufnahme, keine zweite Fassung; auch schwarz-weiß unterscheidbar |
+| 25.12.2026 | Puls je 10 s aus dem mittleren Abstand der Spitzen (Median); Abschnitte mit Lücke oder schlechtem Signal bleiben leer | der Gurt-Puls steht nicht in der Aufzeichnung; lieber eine Lücke als eine geratene Zahl |
+| 25.12.2026 | Unter den Streifen stehen die Abstände der Schläge in ms, nicht über Lücken oder schlechtes Signal. Die Stelle (3 s vor und nach dem Marker) ist farbig hinterlegt und geklammert; die Fußzeile sagt, dass Stellen ohne Markierung nicht als unauffällig bewertet sind | wie in der Vorlage; der Marker ist der Moment des Antippens, die Stelle liegt darum herum |
+| 25.12.2026 | Die exportierten Dateien stehen nach dem Export direkt unter dem Kopf der Aufzeichnung | das PDF allein ist ohne Scrollen zu öffnen und zu teilen |
+
+## Stellen zum Nachschauen (Karte CFAC8407)
+
+| Datum | Entscheidung | Grund |
+|---|---|---|
+| 25.12.2026 | Die App markiert selbst: Schlag früher als erwartet (Abstand mehr als 20 % kürzer als der Schnitt der bis zu 8 davor), lange Pause (über 2 s), Takt unregelmäßig (30 s, mindestens 70 % der Abstände wechseln um mehr als 10 %), plötzlicher Pulssprung (mehr als 30 je Minute in 12 s). Regeln in `karoo/core` (`ReviewSpots`), Namen beschreiben nur die Kurve | Linos Antwort BF840932: offen mit in der öffentlichen iPhone-App, mit „Kein Medizinprodukt“; nicht in der Karoo-App |
+| 25.12.2026 | Nicht gesucht wird in Lücken, in schlechtem Signal nach der `ContactMonitor`-Regel und in Stücken, die die Signalprüfung 3 s oder länger gestört nennt oder die flach, übersteuert oder verrauscht sind. Kürzere Ausschläge beurteilt nur der Rhythmus; eine ruhige lange Pause gilt nicht als Störung | die strenge Signalprüfung auf alles angewandt ließ auf MIT-BIH keine Pause und kaum einen frühen Schlag übrig. Restrisiko: eine Störung unter 3 s, die wie ein Schlag aussieht, kann eine Stelle auslösen |
+| 25.12.2026 | Eigene Marker und Stellen der App stehen in **einer** nach Zeit nummerierten Liste (blau, braun); sie ersetzt die Reihe der Marker-Tasten. Liste, Kurve und PDF teilen sich eine Auswertung je Aufzeichnung | jede Funktion genau einmal; Vorlage aus dem Konzept |
+| 25.12.2026 | PDF: jeder Marker hat eine eigene Seite, eine Stelle der App nur, wenn sie noch auf keiner zu sehen ist, höchstens 40; alle stehen in der Tabelle | eine unruhige Aufzeichnung soll kein Buch werden |
+| 25.12.2026 | Trefferquote, gemessen an 22 zurückgehaltenen Aufnahmen der MIT-BIH Arrhythmia Database (Klinik-Langzeit-EKG, kein Brustgurt; Schwellen an 22 anderen eingestellt): frühe Schläge 60 % gefunden, 73 % der Meldungen richtig; lange Pausen 119 von 119, 5 Fehlalarme; im Schnitt 36 gemeldete Stellen je Stunde (diese Aufnahmen stammen von Herzpatienten); Pulssprünge 68 % / 79 % (Maßstab ist dieselbe Regel auf den ärztlich markierten Schlägen); „unregelmäßig“ findet 65 % der Zeit mit Vorhofflimmern/-flattern, die Hälfte der gemeldeten Zeit liegt außerhalb (andere Unregelmäßigkeit zählt mit). Mit dem Brustgurt in Bewegung ist nichts geprüft | ehrlich sagen, was die Suche kann; nachrechnen mit `MitBihEvaluation` (Daten nicht im Repo) |
+| 25.12.2026 | Ein früher Schlag ist von dem Schlag davor bis zum frühen Schlag markiert; jede Stelle ist auf Kurve und Streifen getönt, geklammert und nummeriert, mindestens eine halbe Sekunde breit | ein einzelner Zeitpunkt ließ sich nicht hinterlegen |
+| 25.12.2026 | Lücke (grau bzw. leeres Papier) und gestörtes Signal (schraffiert, mit Worten) sind im Pulsverlauf und auf der Kurve getrennt gezeigt | „nicht gemessen“ und „nicht durchsucht“ sind zweierlei |
+| 25.12.2026 | Abweichungen vom Beispiel-PDF des Konzepts: keine Spalte „Warum“ (die Regel steht in ganzen Worten auf der Seite der Stelle); „Zeit in der Aufzeichnung“ statt „Fahrtzeit“; „Puls an der Stelle“ und zusätzlich „Signal an der Stelle“ statt „Puls davor“; „Deine Marker“ und „Von der App“ als zwei Kacheln statt „Markierte Stellen“; gestörte Zeiten als eigene Zeile unter der Übersicht | das iPhone zeichnet nicht nur Fahrten auf; die Tabelle soll auf eine Seitenbreite passen |
+
 ## Haptik (ab Build 4)
 
 | Datum | Entscheidung | Grund |

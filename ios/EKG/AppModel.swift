@@ -158,8 +158,11 @@ final class AppModel: ObservableObject {
         ble?.release()
         ble = nil
         if replay == nil {
-            let source: SampleSource = choice == .mitbih ? MitBihSource() :
+            var source: SampleSource = choice == .mitbih ? MitBihSource() :
                 EcgSimulator(seed: AppModel.now(), sampleRateHz: 130, bpm: 72, noiseUv: debug.noiseUv ?? 15, bpmVariation: 0.04)
+            #if DEBUG
+            if debug.cutSample { source = CutSample() }
+            #endif
             replay = ReplayH10(source: source, outagesMs: debug.outages)
         }
         return replay!.strap
@@ -311,6 +314,16 @@ final class AppModel: ObservableObject {
         try? JournalReader.shared.read(file: journal(id))
     }
 
+    /// Signal, gaps, markers and places of a whole recording, the same as in the report; read off the main thread.
+    func review(_ id: String) async -> Review? {
+        guard let item = recordings.first(where: { $0.id == id }) else { return nil }
+        let file = journal(id)
+        let (start, strap) = (item.date, item.strap)
+        return await Task.detached(priority: .userInitiated) {
+            (try? JournalReader.shared.read(file: file)).map { Review($0.report(start: start, strap: strap)) }
+        }.value
+    }
+
     /// The 6 s around the first marker, or the first 6 s; read off the main thread and kept until the file grows.
     func preview(_ item: RecordingSummary) async -> PaperContent? {
         if let known = previews[item.id], known.size == item.sizeBytes { return known.content }
@@ -341,24 +354,34 @@ final class AppModel: ObservableObject {
         return Exporter.shared.baseName(localStamp: stamp.string(from: item.date), strap: item.strap)
     }
 
-    /// Files of an earlier export, so they can be shared again; empty unless all four are still there.
+    /// Files of an earlier export, so they can be shared again; empty unless all of them are still there.
     func exportedFiles(_ item: RecordingSummary) -> [URL] {
         let name = exportName(item)
-        let files = [".edf", ".csv", ".ereignisse.csv", ".sha256"].map { exportDir.appendingPathComponent(name + $0) }
+        let files = [".pdf", ".edf", ".csv", ".ereignisse.csv", ".sha256"].map { exportDir.appendingPathComponent(name + $0) }
         return item.exported && files.allSatisfy { FileManager.default.fileExists(atPath: $0.path) } ? files : []
     }
 
-    /** EDF+, CSV, events and checksum into the app's folder (Files › On My iPhone › EKG). */
+    /** PDF report, EDF+, CSV, events and checksum into the app's folder (Files › On My iPhone › EKG). */
     func export(_ item: RecordingSummary) async -> Result<[URL], Error> {
         let name = exportName(item)
         let source = journal(item.id)
         let out = PlatformFile(path: debug.exportFails ? recordingsDir.appendingPathComponent("\(item.id).journal").path : exportDir.path)
         let delay = debug.exportSeconds
+        let pdf = exportDir.appendingPathComponent(name + ".pdf")
+        let (start, strap) = (item.date, item.strap)
         let result: Result<[URL], Error> = await Task.detached {
             if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
             do {
                 let r = try Exporter.shared.export(journal: source, outDir: out, baseName: name)
-                return .success([r.edf, r.csv, r.events, r.checksums].map { URL(fileURLWithPath: $0.path) })
+                let files = [r.edf, r.csv, r.events, r.checksums].map { URL(fileURLWithPath: $0.path) }
+                do {
+                    let report = try JournalReader.shared.read(file: source).report(start: start, strap: strap)
+                    try reportPDF(report).write(to: pdf, options: .atomic)
+                } catch { // all or nothing
+                    files.forEach { try? FileManager.default.removeItem(at: $0) }
+                    throw error
+                }
+                return .success([pdf] + files)
             } catch {
                 return .failure(error)
             }
@@ -378,6 +401,60 @@ final class AppModel: ObservableObject {
 }
 
 extension JournalContents {
+    /** Everything the PDF report draws. */
+    func report(start: Date, strap: String?) -> ReportInput {
+        let k = window(from: 0, count: sampleCount)
+        let values = (0..<k.size).map { k.get(index: $0) }
+        let poor = poorSignal(values)
+        // what the report shows as disturbed is not searched, and what the search leaves out is shown as disturbed
+        let found = ReviewSpots.shared.analyse(
+            contents: self, excluded: poor.map { KotlinIntRange(start: Int32($0.lowerBound), endInclusive: Int32($0.upperBound - 1)) })
+        let unreadable = found.unreadable.map { Int($0.first)..<Int($0.last) + 1 }
+        return ReportInput(start: start, strap: strap, rate: Int(sampleRateHz), values: values,
+                           markers: markers.map { Int($0.sampleIndex) }, poor: joined(poor + unreadable),
+                           spots: found.spots.map { Spot(kind: Spot.Kind($0.kind), range: Int($0.start)..<Int($0.end), count: Int($0.count)) },
+                           searched: found.searched)
+    }
+
+    private func joined(_ ranges: [Range<Int>]) -> [Range<Int>] {
+        ranges.sorted { $0.lowerBound < $1.lowerBound }.reduce(into: []) { out, r in
+            if let last = out.last, r.lowerBound <= last.upperBound {
+                out[out.count - 1] = last.lowerBound..<max(last.upperBound, r.upperBound)
+            } else {
+                out.append(r)
+            }
+        }
+    }
+
+    /**
+     * Where the contact was poor, by the same monitor as during the recording, fed second by second. It switches after
+     * three equal windows, so a change is dated back to where those began.
+     */
+    private func poorSignal(_ values: [Int16]) -> [Range<Int>] {
+        var now: Int64 = 0
+        let monitor = ContactMonitor(sampleRateHz: sampleRateHz, clock: { KotlinLong(value: now) })
+        let rate = Int(sampleRateHz)
+        var ranges: [Range<Int>] = []
+        var since: Int?
+        for second in 0..<(values.count + rate - 1) / rate {
+            let present = values[second * rate..<min((second + 1) * rate, values.count)].filter { $0 != ReportInput.missing }
+            guard !present.isEmpty else { continue }
+            let packet = KotlinShortArray(size: Int32(present.count))
+            for (i, v) in present.enumerated() { packet.set(index: Int32(i), value: v) }
+            now = Int64(second) * 1000
+            monitor.feed(values: packet)
+            let state = monitor.state()
+            if state == .poor, since == nil {
+                since = ranges.isEmpty && second < 10 ? 0 : max(ranges.last?.upperBound ?? 0, (second - 3) * rate)
+            } else if state == .good, let from = since {
+                ranges.append(from..<max(from + rate, (second - 2) * rate))
+                since = nil
+            }
+        }
+        if let since { ranges.append(since..<values.count) }
+        return ranges
+    }
+
     /** A section of the recording as paper. */
     func paper(from: Int, slots: Int) -> PaperContent {
         let k = window(from: Int32(from), count: Int32(max(0, min(slots, Int(sampleCount) - from))))
@@ -388,6 +465,17 @@ extension JournalContents {
             gaps: gaps.map { Int($0.afterIndex)..<Int($0.nextIndex) },
             scale: PaperScale(values: values)
         )
+    }
+}
+
+private extension Spot.Kind {
+    init(_ kind: SpotKind) {
+        switch kind {
+        case .earlyBeat: self = .earlyBeat
+        case .longPause: self = .longPause
+        case .irregular: self = .irregular
+        default: self = .pulseJump
+        }
     }
 }
 

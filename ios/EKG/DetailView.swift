@@ -1,31 +1,38 @@
 import EkgCore
+import QuickLook
 import SwiftUI
 
-/** One recording: the strip in 6 s windows, markers to jump to, export; deleting is in the menu. */
+/** One recording: the strip in 6 s windows, the places to jump to, export; deleting is in the menu. */
 struct DetailView: View {
     let id: String
     @EnvironmentObject private var model: AppModel
     @Environment(\.dismiss) private var dismiss
     @State private var contents: JournalContents?
+    @State private var review: Review?
     @State private var start = 0.0 // start of the window in s
     @State private var exporting = false
     @State private var files: [URL] = []
     @State private var exportError = false
     @State private var confirmDelete = false
+    @State private var viewing: URL?
 
     private let window = 6.0
     private var item: RecordingSummary? { model.recordings.first { $0.id == id } }
     private var active: Bool { id == model.activeId }
 
     var body: some View {
-        ScrollView {
-            if let item {
-                VStack(spacing: 0) {
-                    topRow
-                    display(item)
-                    strip(item)
-                    if !files.isEmpty && !active { exported }
-                    Note(text: notMedical).padding(.vertical, 16)
+        ScrollViewReader { page in
+            ScrollView {
+                if let item {
+                    VStack(spacing: 0) {
+                        topRow
+                        display(item)
+                        // right under the head: the report can be opened without scrolling
+                        if !files.isEmpty && !active { exported }
+                        strip(item).id("strip")
+                        if let c = contents, c.sampleCount > 0 { places(c, page) }
+                        Note(text: notMedical).padding(.vertical, 16)
+                    }
                 }
             }
         }
@@ -34,9 +41,14 @@ struct DetailView: View {
         .background(DeviceBody())
         .toolbar(.hidden, for: .navigationBar)
         .background(SwipeBack())
+        .quickLookPreview($viewing)
         .onAppear {
             contents = model.contents(id)
             files = item.map(model.exportedFiles) ?? []
+        }
+        .task(id: active) { // again when a running recording is stopped while this screen is open
+            contents = model.contents(id)
+            review = await model.review(id)
         }
         // alert instead of action sheet: "Abbrechen" stays visible there
         .alert("Aufzeichnung löschen?", isPresented: $confirmDelete) {
@@ -128,7 +140,6 @@ struct DetailView: View {
             .background(Well(shape: Rectangle()))
             .padding(.top, 24)
             if total > window { paging(total) }
-            if !c.markers.isEmpty { markers(c.markers.map { Double($0.sampleIndex) / rate }, total: total) }
         } else {
             TextStrip(title: "⚠ Diese Aufzeichnung lässt sich nicht anzeigen.") {
                 Text("Die Datei ist leer oder nicht lesbar. Du kannst sie über „Mehr“ oben rechts löschen.")
@@ -142,6 +153,13 @@ struct DetailView: View {
     private func paper(_ c: JournalContents, _ item: RecordingSummary, _ slots: Int) -> PaperContent {
         var paper = c.paper(from: Int(start * Double(c.sampleRateHz)), slots: slots)
         if item.isExample { paper.stamp = item.strap?.uppercased() }
+        if let review { // the numbers of the list
+            paper.markers = review.places.compactMap { p in p.marker.map { _ in PaperMarker(index: p.range.lowerBound, number: p.number) } }
+            paper.spots = active ? [] : review.places.filter { $0.spot != nil }.map {
+                PaperSpot(range: $0.stretch(rate: review.input.rate, total: review.input.values.count), number: $0.number)
+            }
+            paper.poor = active ? [] : review.input.poor
+        }
         return paper
     }
 
@@ -163,26 +181,21 @@ struct DetailView: View {
         .padding(EdgeInsets(top: 16, leading: 20, bottom: 0, trailing: 20))
     }
 
-    /// Jump to a marker: it ends up in the middle of the window.
-    private func markers(_ times: [Double], total: Double) -> some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: 12) {
-                ForEach(Array(times.enumerated()), id: \.offset) { n, at in
-                    Button { start = max(0, min(at - window / 2, total - window)) } label: {
-                        SmallKeyLabel {
-                            MarkerRing(number: n + 1)
-                            Text("bei \(time(at))")
-                        }
-                    }
-                    .buttonStyle(KeyStyle())
-                    .accessibilityLabel("Marker \(n + 1) bei \(time(at))")
-                    .accessibilityIdentifier("marker\(n + 1)")
-                }
-            }
-            .padding(EdgeInsets(top: 16, leading: 20, bottom: 18, trailing: 20))
+    private func places(_ c: JournalContents, _ page: ScrollViewProxy) -> some View {
+        PlacesStrip(review: review, running: active) { place in
+            jump(to: place, rate: Double(c.sampleRateHz), total: Double(c.sampleCount) / Double(c.sampleRateHz))
+            withAnimation { page.scrollTo("strip", anchor: .top) }
         }
-        .scrollIndicators(.hidden)
-        .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+        .padding(.vertical, 9)
+        .background(Well(shape: Rectangle()))
+        .padding(.top, 16)
+    }
+
+    /// The place ends up in the middle of the window; a stretch longer than that starts 1 s after the left edge.
+    private func jump(to place: Place, rate: Double, total: Double) {
+        let from = Double(place.range.lowerBound) / rate, length = Double(place.range.count) / rate
+        let left = length < window - 1 ? from + length / 2 - window / 2 : from - 1
+        start = max(0, min(left, total - window))
     }
 
     private func time(_ seconds: Double) -> String { Format.shared.short(sec: seconds) }
@@ -206,7 +219,7 @@ struct DetailView: View {
             } else if !files.isEmpty {
                 ShareLink(items: files) { MainKeyLabel(title: "Teilen") { symbol("square.and.arrow.up") } }
                     .accessibilityLabel("Teilen")
-                explain("✓ Exportiert", "\(files.count) Dateien mit Prüfsumme, auch in der Dateien-App unter „Auf meinem iPhone › EKG“.")
+                explain("✓ Exportiert", "Nur das PDF: oben „Ansehen“, dort teilen. „Teilen“ hier gibt alle Dateien weiter.")
             } else if exportError {
                 Button { export(item) } label: { MainKeyLabel(title: "Nochmal") { symbol("arrow.clockwise") } }
                     .accessibilityLabel("Noch einmal versuchen")
@@ -214,7 +227,7 @@ struct DetailView: View {
             } else if item.state != .unreadable {
                 Button { export(item) } label: { MainKeyLabel(title: "Exportieren") { symbol("square.and.arrow.down") } }
                     .accessibilityLabel("Exportieren")
-                explain("Als EDF+ und CSV", "Vier Dateien mit Prüfsumme, zum Teilen und in der Dateien-App.")
+                explain("Als PDF, EDF+ und CSV", "PDF mit Puls und den Stellen zum Nachschauen, dazu die Messwerte. Zum Teilen und in der Dateien-App.")
             }
         }
         .buttonStyle(KeyStyle(orange: true, radius: 54))
@@ -240,17 +253,37 @@ struct DetailView: View {
 
     private var exported: some View {
         TextStrip(title: "Exportierte Dateien") {
+            Text("Auch in der Dateien-App unter „Auf meinem iPhone › EKG“.").font(.footnote).foregroundStyle(Palette.paperMuted)
             ForEach(files, id: \.self) { url in
-                VStack(alignment: .leading, spacing: 1) {
-                    // wrap only before the extension, not in the middle of "ereignisse"
-                    Text(url.lastPathComponent.replacingFirst(".", with: "\u{200B}."))
-                    Text(size(url)).font(.footnote).foregroundStyle(Palette.paperMuted)
+                if url.pathExtension == "pdf" {
+                    Button { viewing = url } label: {
+                        HStack(spacing: 8) {
+                            file(url)
+                            Spacer(minLength: 0)
+                            Text("Ansehen").font(.subheadline.bold())
+                            Image(systemName: "chevron.right")
+                        }
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("viewReport")
+                } else {
+                    file(url)
                 }
             }
         }
         .padding(.vertical, 9)
         .background(Well(shape: Rectangle()))
         .padding(.top, 16)
+    }
+
+    private func file(_ url: URL) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            // wrap only before the extension, not in the middle of "ereignisse"
+            Text(url.lastPathComponent.replacingFirst(".", with: "\u{200B}."))
+            Text(size(url)).font(.footnote).foregroundStyle(Palette.paperMuted)
+        }
     }
 
     private func size(_ url: URL) -> String {
