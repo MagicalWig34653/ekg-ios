@@ -60,7 +60,11 @@ final class ReportTests: XCTestCase {
         for (n, page) in pages.enumerated() {
             XCTAssertTrue(page.contains("Kein Medizinprodukt"), "page \(n + 1)")
             XCTAssertTrue(page.contains("Seite \(n + 1) von \(pages.count)"), "page \(n + 1)")
-            for word in ["normal", "gefährlich", "unauffällig"] { XCTAssertFalse(page.lowercased().contains(word), word) }
+            // the one sentence with such a word says that nothing is rated
+            let disclaimer = "Stellen ohne Markierung sind nicht als unauffällig bewertet."
+            XCTAssertTrue(page.contains(disclaimer), "page \(n + 1)")
+            let rest = page.replacingOccurrences(of: disclaimer, with: "").lowercased()
+            for word in ["normal", "gefährlich", "unauffällig"] { XCTAssertFalse(rest.contains(word), word) }
         }
     }
 
@@ -89,6 +93,25 @@ final class ReportTests: XCTestCase {
     func testTooShortForASignalCheckSaysSo() {
         let page = pages(input(seconds: 8, markers: [], gap: nil, poor: nil)).first ?? ""
         XCTAssertTrue(page.contains("nicht geprüft") && !page.contains("100 %"), page)
+    }
+
+    func testStripsShowTheDistanceOfTheBeatsInMilliseconds() {
+        let strip = pages(input(markers: [40], gap: nil, poor: nil)).last ?? ""
+        XCTAssertTrue(strip.contains("Abstand der Schläge in ms"), strip)
+        XCTAssertGreaterThan(strip.components(separatedBy: "800").count, 30, strip) // one beat every 0.8 s
+    }
+
+    func testAShortGapIsNamedOnItsStripToo() {
+        let strip = pages(input(markers: [65], gap: 65..<66, poor: nil)).last ?? ""
+        XCTAssertGreaterThan(strip.components(separatedBy: "Lücke").count, 2, "label and legend: \(strip)")
+    }
+
+    /** The total of the tile and the listed times must add up. */
+    func testGapTimesAndTotalAgree() {
+        var broken = input(markers: [], gap: nil, poor: nil)
+        for i in 28 * Self.rate + 60..<33 * Self.rate + 40 { broken.values[i] = ReportInput.missing }
+        let page = pages(broken).first ?? ""
+        XCTAssertTrue(page.contains("0:00:28 – 0:00:34") && page.contains("0:00:06"), page)
     }
 
     /** Not a check: leaves an example report next to the screenshots, for the review. */

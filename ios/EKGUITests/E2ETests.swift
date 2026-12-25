@@ -84,21 +84,20 @@ final class E2ETests: XCTestCase {
             XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label ENDSWITH %@", name)).firstMatch.exists, "\(end) missing")
         }
         XCTAssertTrue(app.buttons["Teilen"].exists)
-        let top = trace.frame.minY
-        // on a busy machine a single swipe can get lost
-        for _ in 1...3 where trace.frame.minY >= top - 50 { trace.swipeUp() }
-        if trace.frame.minY >= top - 50 { shot("08-not-scrolled") }
-        XCTAssertLessThan(trace.frame.minY, top - 50, "the page does not scroll")
+        let view = app.buttons["viewReport"]
+        XCTAssertTrue(view.isHittable, "the report cannot be opened without scrolling")
         shot("08-exported")
 
-        let view = app.buttons["viewReport"]
-        for _ in 1...3 where !view.isHittable { app.swipeUp() }
         view.tap() // the report opens in the system's preview, which can share it alone
         let done = app.buttons.matching(NSPredicate(format: "label ==[c] 'Done' OR label ==[c] 'Close' OR identifier == 'QLOverlayDoneButtonAccessibilityIdentifier'")).firstMatch
         XCTAssertTrue(done.waitForExistence(timeout: 15), "the preview does not open:\n\(app.debugDescription)")
         Thread.sleep(forTimeInterval: 3) // the first page is rendered
         shot("40-report", checkLook: false)
+        let share = app.buttons.matching(NSPredicate(format: "label ==[c] 'Share' OR label ==[c] 'Teilen' OR identifier == 'QLOverlayDefaultActionButtonAccessibilityIdentifier'")).firstMatch
+        XCTAssertTrue(share.waitForExistence(timeout: 10), "the preview cannot share:\n\(app.debugDescription)")
+        shareSheet(share, "41-report-share")
         done.tap()
+        shareSheet(app.buttons["Teilen"], "42-share-all")
 
         // the finished export must still be shareable after leaving the recording and opening it again;
         // back works with a swipe from the edge as well as with the key
@@ -503,6 +502,13 @@ final class E2ETests: XCTestCase {
         XCTAssertTrue(app.buttons["Exportieren"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Exportieren"].isHittable && app.buttons["back"].isHittable && app.buttons["more"].isHittable)
         shot("31-large-type-detail")
+        app.buttons["Exportieren"].tap()
+        see("✓ Exportiert", timeout: 30)
+        shot("32-large-type-exported")
+        let view = app.buttons["viewReport"]
+        for _ in 1...4 where !view.isHittable { app.swipeUp() }
+        XCTAssertTrue(view.isHittable && app.buttons["Teilen"].isHittable)
+        shot("33-large-type-report-row")
     }
 
     // MARK: Helpers
@@ -511,6 +517,18 @@ final class E2ETests: XCTestCase {
         app = XCUIApplication()
         app.launchArguments = args + ["-look", look]
         app.launch()
+    }
+
+    /** Opens the system's share sheet, takes its picture and closes it again. */
+    private func shareSheet(_ button: XCUIElement, _ name: String) {
+        button.tap()
+        let sheet = app.otherElements["ActivityListView"]
+        XCTAssertTrue(sheet.waitForExistence(timeout: 20), "no share sheet:\n\(app.debugDescription)")
+        Thread.sleep(forTimeInterval: 2)
+        shot(name, checkLook: false)
+        let close = app.buttons.matching(NSPredicate(format: "identifier == 'header.closeButton' OR label ==[c] 'Close'")).firstMatch
+        if close.exists && close.isHittable { close.tap() } else { sheet.swipeDown(velocity: .fast) }
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: 10), "the share sheet stays open")
     }
 
     private func haptics() -> [String] {

@@ -62,19 +62,41 @@ private struct Report {
         }
     }
 
-    /** From the median distance between the peaks (over 60 % of the deflection, at least 0.3 s apart). */
-    static func beatsPerMinute(_ values: ArraySlice<Int16>, rate: Int) -> Double? {
-        let sorted = values.sorted()
-        guard let low = sorted.first, let high = sorted.last else { return nil }
-        let base = Int(sorted[sorted.count / 2])
-        let up = Int(high) - base, down = base - Int(low)
+    /**
+     * The peaks of the beats: the highest sample over 60 % of the usual deflection, at least 0.3 s apart. The usual
+     * deflection is the median over pieces of 2 s, so that one spike of noise does not hide the beats around it.
+     */
+    static func beats(_ values: ArraySlice<Int16>, rate: Int) -> [Int] {
+        let present = values.filter { $0 != ReportInput.missing }.sorted()
+        guard !present.isEmpty else { return [] }
+        let base = Int(present[present.count / 2])
+        var ups: [Int] = [], downs: [Int] = []
+        for from in stride(from: values.startIndex, to: values.endIndex, by: 2 * rate) {
+            let piece = values[from..<min(from + 2 * rate, values.endIndex)].filter { $0 != ReportInput.missing }
+            guard let low = piece.min(), let high = piece.max() else { continue }
+            ups.append(Int(high) - base)
+            downs.append(base - Int(low))
+        }
+        let up = ups.sorted()[ups.count / 2], down = downs.sorted()[downs.count / 2]
         let sign = down > up ? -1 : 1 // strap worn upside down
         let peak = max(up, down)
-        guard peak >= 200 else { return nil }
+        guard peak >= 200 else { return [] }
         var peaks: [Int] = []
-        for i in values.indices where Double(sign * (Int(values[i]) - base)) > 0.6 * Double(peak) {
-            if peaks.last.map({ Double(i - $0) > 0.3 * Double(rate) }) ?? true { peaks.append(i) }
+        for i in values.indices where values[i] != ReportInput.missing {
+            let height = sign * (Int(values[i]) - base)
+            guard Double(height) > 0.6 * Double(peak) else { continue }
+            if let last = peaks.last, Double(i - last) <= 0.3 * Double(rate) {
+                if height > sign * (Int(values[last]) - base) { peaks[peaks.count - 1] = i }
+            } else {
+                peaks.append(i)
+            }
         }
+        return peaks
+    }
+
+    /** From the median distance between the peaks. */
+    static func beatsPerMinute(_ values: ArraySlice<Int16>, rate: Int) -> Double? {
+        let peaks = beats(values, rate: rate)
         guard peaks.count >= 4 else { return nil }
         let distances = zip(peaks.dropFirst(), peaks).map { $0 - $1 }.sorted()
         return 60 * Double(rate) / Double(distances[distances.count / 2])
@@ -124,6 +146,8 @@ private struct Report {
         let example = isExample ? "BEISPIELDATEN · " : ""
         text("\(example)Kein Medizinprodukt. Keine Diagnose, kein Ersatz für ärztliche Untersuchung. Bei Beschwerden zum Arzt, im Notfall 112.",
              margin, 195, 8, color: muted)
+        text("Markiert sind nur Stellen, die du selbst gesetzt hast. Stellen ohne Markierung sind nicht als unauffällig bewertet.",
+             margin, 199, 8, color: muted)
         text("Seite \(number) von \(pageCount)", rightEdge, 195, 8, color: muted, align: .right)
     }
 
@@ -134,13 +158,15 @@ private struct Report {
         let mean = known.isEmpty ? "–" : "\(Int((known.reduce(0, +) / Double(known.count)).rounded()))"
         let span = known.isEmpty ? "–" : "\(Int(known.min()!.rounded())) / \(Int(known.max()!.rounded()))"
         let lost = gaps.reduce(0) { $0 + $1.count }
+        let lostShown = gaps.reduce(0) { $0 + shownSeconds($1) }
         let poorSeconds = input.poor.reduce(0) { sum, p in
             sum + p.count - gaps.reduce(0) { $0 + $1.clamped(to: p).count }
         }
         // rounded down: 99.6 % is not all of it
         let usable = total == 0 ? 0 : (total - lost - poorSeconds) * 100 / total
         let tiles = [("Dauer", time(total)), ("Puls Mittel", mean), ("Puls min / max", span), ("Brauchbares Signal", total < 10 * input.rate ? "nicht geprüft" : "\(usable) %"),
-                     ("Lücken", lost == 0 ? "keine" : time(lost)), ("Schlechtes Signal", poorSeconds == 0 ? "keins" : time(poorSeconds)),
+                     ("Lücken", lost == 0 ? "keine" : time(lostShown * input.rate)),
+                     ("Schlechtes Signal", poorSeconds == 0 ? "keins" : time((poorSeconds + input.rate - 1) / input.rate * input.rate)),
                      ("Marker", "\(markers.count)")]
         let width = (rightEdge - margin - 6 * 3) / 7
         for (i, tile) in tiles.enumerated() {
@@ -163,16 +189,21 @@ private struct Report {
             table(g, rows: 0..<min(firstPageRows, markers.count), top: 114)
         }
 
-        text("Marker hast du selbst gesetzt, die App sucht keine Stellen. Puls je 10 s aus brauchbarem Signal.", margin, 174, 8.5)
+        text("Marker hast du selbst gesetzt, die App sucht keine Stellen. Puls je 10 s; in einem Abschnitt mit Lücke oder "
+             + "schlechtem Signal gibt es keinen Wert, dort ist die Linie unterbrochen.", margin, 174, 8.5)
         text("Grau = Lücke (keine Werte empfangen). Schraffiert = schlechtes Signal (flach oder stark verrauscht).", margin, 178.5, 8.5)
         if !gaps.isEmpty { text("Lücken: " + list(gaps), margin, 183, 8.5) }
         if !input.poor.isEmpty { text("Schlechtes Signal: " + list(input.poor), margin, 187.5, 8.5) }
     }
 
     private func list(_ ranges: [Range<Int>]) -> String {
-        let shown = ranges.prefix(6).map { "\(time($0.lowerBound)) – \(time($0.upperBound))" }.joined(separator: ", ")
+        let shown = ranges.prefix(6).map { "\(time($0.lowerBound)) – \(time(endSecond($0) * input.rate))" }.joined(separator: ", ")
         return ranges.count > 6 ? "\(shown) und \(ranges.count - 6) weitere (im Pulsverlauf zu sehen)" : shown
     }
+
+    private func endSecond(_ range: Range<Int>) -> Int { (range.upperBound + input.rate - 1) / input.rate }
+
+    private func shownSeconds(_ range: Range<Int>) -> Int { endSecond(range) - range.lowerBound / input.rate }
 
     private func chart(_ g: CGContext) {
         let left = margin + 10, right = rightEdge - 4, top: CGFloat = 65, bottom: CGFloat = 104
@@ -240,15 +271,37 @@ private struct Report {
         let row = 10 * input.rate
         let length = min(3 * row, total)
         let from = max(0, min(markers[marker] - length / 2, total - length))
-        text("30 Sekunden um die Stelle · 25 mm/s · 10 mm/mV · Eichzacke = 1 mV · ungefiltert, Nulllinie je Zeile ausgerichtet",
+        text("30 Sekunden um die Stelle · 25 mm/s · 10 mm/mV · Eichzacke = 1 mV · Zahlen unter der Kurve = Abstand der Schläge in ms",
              margin, 28, 9)
+        text("Ungefiltert, Nulllinie je Zeile ausgerichtet. Farbig und geklammert: 3 s vor und nach deinem Marker.", margin, 32, 9)
+        let at = markers[marker]
+        let place = max(from, at - 3 * input.rate)..<min(from + length, at + 3 * input.rate + 1)
+        let intervals = distances(from..<from + length)
         for n in 0..<(length + row - 1) / row {
             let start = from + n * row
-            strip(g, start..<min(start + row, from + length), top: 37 + CGFloat(n) * 50)
+            strip(g, start..<min(start + row, from + length), top: 39 + CGFloat(n) * 49, number: marker + 1, place: place,
+                  intervals: intervals)
+        }
+        var legend: [String] = []
+        if gaps.contains(where: { $0.overlaps(from..<from + length) }) { legend.append("Grau = Lücke (keine Werte empfangen).") }
+        if input.poor.contains(where: { $0.overlaps(from..<from + length) }) {
+            legend.append("Schraffiert = schlechtes Signal (flach oder stark verrauscht).")
+        }
+        if !legend.isEmpty { text(legend.joined(separator: " ") + " Dort stehen keine Abstände.", margin, 187, 8.5) }
+    }
+
+    /** Distances between neighbouring beats; none across a gap or poor signal. */
+    private func distances(_ range: Range<Int>) -> [(middle: Int, ms: Int)] {
+        let peaks = Report.beats(input.values[range], rate: input.rate)
+        return zip(peaks, peaks.dropFirst()).compactMap { a, b in
+            let span = a..<b + 1
+            guard !gaps.contains(where: { $0.overlaps(span) }), !input.poor.contains(where: { $0.overlaps(span) }) else { return nil }
+            return ((a + b) / 2, Int((Double(b - a) * 1000 / Double(input.rate)).rounded()))
         }
     }
 
-    private func strip(_ g: CGContext, _ range: Range<Int>, top: CGFloat) {
+    private func strip(_ g: CGContext, _ range: Range<Int>, top: CGFloat, number: Int, place: Range<Int>,
+                       intervals: [(middle: Int, ms: Int)]) {
         let left = margin + 12, height: CGFloat = 40, width: CGFloat = 250 // 10 s
         func x(_ index: Int) -> CGFloat { left + width * CGFloat(index - range.lowerBound) / CGFloat(10 * input.rate) }
 
@@ -265,6 +318,11 @@ private struct Report {
         let inverted = !present.isEmpty && median - Int(present[0]) > Int(present[present.count - 1]) - median
         let zero = top + (inverted ? 15 : 25)
         func y(_ value: Int16) -> CGFloat { zero - CGFloat(Int(value) - median) / 100 } // 10 mm per mV
+
+        // the place of the marker, behind the trace
+        let marked = place.clamped(to: range)
+        if !marked.isEmpty { fill(rect(x(marked.lowerBound), top, x(marked.upperBound) - x(marked.lowerBound), height),
+                                  markerBlue.withAlphaComponent(0.13)) }
 
         let pulseShape = UIBezierPath()
         pulseShape.move(to: point(margin + 2, zero))
@@ -297,7 +355,12 @@ private struct Report {
             let part = gap.clamped(to: range)
             let box = rect(x(part.lowerBound), top, x(part.upperBound) - x(part.lowerBound), height)
             fill(box, gapFill)
-            if part.count >= 2 * input.rate { text("Lücke, keine Werte", x(part.lowerBound) + 2, top + 17, 9, bold: true) }
+            // a short gap gets the short word, on white so that it reads next to the trace
+            let wide = CGFloat(part.count) * 25 / CGFloat(input.rate) >= 34
+            let middle = (x(part.lowerBound) + x(part.upperBound)) / 2
+            let half: CGFloat = wide ? 17 : 5.5
+            fill(rect(middle - half, top + 16.6, 2 * half, 4.8), .white)
+            text(wide ? "Lücke, keine Werte" : "Lücke", middle, top + 17, 9, bold: true, align: .center)
         }
         for poor in input.poor where poor.overlaps(range) {
             let part = poor.clamped(to: range)
@@ -307,12 +370,22 @@ private struct Report {
             fill(rect(start + 0.3, top + 5.5, 31, 4.2), .white) // readable over a noisy trace
             text("schlechtes Signal", start + 1, top + 5.8, 8, bold: true, color: poorLine)
         }
-        for (n, at) in markers.enumerated() where range.contains(at) {
-            line(x(at), top, x(at), top + height, markerBlue, 1.2)
-            badge(n + 1, x(at), top)
+        // bracket above the place: seen in black and white too
+        if !marked.isEmpty {
+            let start = x(marked.lowerBound), end = x(marked.upperBound)
+            line(start, top - 1, end, top - 1, markerBlue, 1.2)
+            if marked.lowerBound == place.lowerBound {
+                line(start, top - 1, start, top + 2, markerBlue, 1.2)
+                badge(number, start + 3.5, top + 2)
+            }
+            if marked.upperBound == place.upperBound { line(end, top - 1, end, top + 2, markerBlue, 1.2) }
+        }
+        for interval in intervals where range.contains(interval.middle) {
+            let inPlace = place.contains(interval.middle)
+            text("\(interval.ms)", x(interval.middle), top + height + 0.8, 7, bold: inPlace, color: inPlace ? ink : muted, align: .center)
         }
         text("\(time(range.lowerBound))", left + 1, top + height - 4.5, 8)
-        if cut { text("Ausschlag über den Rand abgeschnitten", left + width, top + height + 1, 7.5, color: muted, align: .right) }
+        if cut { text("Ausschlag über den Rand abgeschnitten", left + width, top + height + 4, 7.5, color: muted, align: .right) }
     }
 
     // MARK: Texts
