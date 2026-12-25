@@ -285,6 +285,8 @@ struct LoadingStrip: View {
     var title: String?
     var height: Double = 58
     var small = true
+    /// Only after a moment: what is read at once must not flash a placeholder first.
+    @State private var shown = false
 
     var body: some View {
         PaperStrip {
@@ -298,6 +300,11 @@ struct LoadingStrip: View {
                 .font(.footnote).foregroundStyle(Palette.paperMuted)
                 .redacted(reason: .placeholder)
                 .padding(EdgeInsets(top: 4, leading: 14, bottom: 10, trailing: 24))
+        }
+        .opacity(shown ? 1 : 0)
+        .task {
+            try? await Task.sleep(for: .milliseconds(200))
+            shown = true
         }
     }
 }
