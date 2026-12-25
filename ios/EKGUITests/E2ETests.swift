@@ -405,7 +405,7 @@ final class E2ETests: XCTestCase {
         launch() // without -bt: the real scan; the simulator has no Bluetooth
         XCTAssertTrue(app.buttons["strapKey"].label.contains("Polar H10"), "the choice persists")
         app.buttons["strapKey"].tap()
-        see("wird gesucht") // a chosen strap has its state on the display
+        see("nicht verbunden") // a chosen strap has its state on the display: nothing is being searched for
         see("Dieses Gerät hat kein Bluetooth.")
         app.buttons["choice.mitbih"].tap()
         XCTAssertTrue(app.buttons["strapKey"].waitForExistence(timeout: 5))
@@ -441,21 +441,29 @@ final class E2ETests: XCTestCase {
                 XCTAssertEqual(settings.exists && settings.isHittable, state == "denied", "settings key")
             }
             blocked(status)
+            see("Startest du schon jetzt", contains: true)
 
             app.buttons["Aufzeichnung starten"].tap()
             Thread.sleep(forTimeInterval: 8) // longer than the core waits before it counts reconnect attempts
             blocked("Aufzeichnung läuft")
+            // the reason does not hide that nothing is being recorded right now
+            see("Kein Signal vom Gurt, schon", contains: true)
+            see("In dieser Zeit geht EKG verloren", contains: true)
             XCTAssertTrue(app.buttons["Stopp"].isHittable && app.buttons["Marker setzen"].isHittable)
             shot(name.replacingOccurrences(of: "recorder", with: "recording"))
 
             app.buttons["strapKey"].tap()
             see("nicht verbunden")
             XCTAssertFalse(app.staticTexts["wird gesucht"].exists)
+            shot(name.replacingOccurrences(of: "recorder", with: "sheet"))
             app.buttons["Schließen"].tap()
+            // a tap while the sheet is still going away lands on the sheet
+            XCTAssertTrue(app.buttons["Schließen"].waitForNonExistence(timeout: 10))
 
             if state == "denied" {
                 settings.tap()
-                XCTAssertTrue(app.wait(for: .runningBackground, timeout: 15) || app.state != .runningForeground, "no Settings")
+                XCTAssertTrue(XCUIApplication(bundleIdentifier: "com.apple.Preferences").wait(for: .runningForeground, timeout: 60),
+                              "no Settings")
                 app.activate()
             }
             stop()
