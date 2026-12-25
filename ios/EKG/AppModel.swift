@@ -31,13 +31,20 @@ final class LiveValues: ObservableObject {
     @Published fileprivate(set) var battery: Int?
 }
 
-/** The app: one `EkgEngine` from the shared core, a tick and the chosen strap. All on the main thread. */
+/**
+ * The app: one `EkgEngine` from the shared core, a tick and the chosen strap. All on the main thread, except that
+ * recording files are read beside it: they grow by about 1 MB per hour, and the keys must answer at once.
+ */
 @MainActor
 final class AppModel: ObservableObject {
     @Published var tab = Tab.record
     @Published private(set) var noticeAccepted: Bool
     @Published private(set) var choice: StrapChoice
     @Published private(set) var recordings: [RecordingSummary] = []
+    @Published private(set) var readingList = false
+    private var listStale = false
+    /// Files that were there at launch: any of them may have been left open and is repaired before the first list.
+    private var leftovers: Set<String> = []
     /// The opened recording (path of the list).
     @Published var opened: [String] = []
     /// Just torn off: called "Gerade eben" in the list until the next one starts.
@@ -133,8 +140,10 @@ final class AppModel: ObservableObject {
             adapter: { [unowned self] in MainActor.assumeIsolated { self.adapter() } },
             freeBytes: { [unowned self] in MainActor.assumeIsolated { KotlinLong(value: self.freeBytes()) } },
             strapName: { [unowned self] in MainActor.assumeIsolated { self.choice.name } },
-            sampleRateHz: 130
+            sampleRateHz: 130,
+            recoverOnStart: false
         )
+        leftovers = engine.store.ids() // before a new recording can start
         refreshList()
         newPaper()
         tick()
@@ -317,10 +326,30 @@ final class AppModel: ObservableObject {
 
     func dismissStorage() { engine.dismissStorage(); tick() }
 
-    func refreshList() { recordings = engine.store.list() }
+    /// Reads the list beside the main thread; asked again meanwhile, it reads once more and drops the outdated answer.
+    func refreshList() {
+        listStale = true
+        guard !readingList else { return }
+        readingList = true
+        Task {
+            while listStale {
+                listStale = false
+                let store = engine.store
+                let repair = leftovers
+                let list = await Task.detached(priority: .userInitiated) {
+                    if !repair.isEmpty { _ = try? store.recover(ids: repair) }
+                    return store.list()
+                }.value
+                leftovers = []
+                if !listStale { recordings = list }
+            }
+            readingList = false
+        }
+    }
 
-    func contents(_ id: String) -> JournalContents? {
-        try? JournalReader.shared.read(file: journal(id))
+    func contents(_ id: String) async -> JournalContents? {
+        let file = journal(id)
+        return await Task.detached(priority: .userInitiated) { try? JournalReader.shared.read(file: file) }.value
     }
 
     /// The 6 s around the first marker, or the first 6 s; read off the main thread and kept until the file grows.
@@ -384,6 +413,7 @@ final class AppModel: ObservableObject {
         do {
             try engine.store.delete(id: id, confirmed: true)
             Haptics.app.signal(.deleted)
+            recordings.removeAll { $0.id == id } // gone at once, not only when the list has been read again
         } catch { self.error = "Löschen ist gescheitert." }
         refreshList()
     }
