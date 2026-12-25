@@ -7,13 +7,18 @@ import Foundation
  * virtual time. The strap is away five times, the last time for good; two markers; one stretch with bad contact.
  */
 enum DebugNight {
+    /** The finished files are moved into `dir`: a half written night must not show up in the list. */
     static func write(into dir: URL, hours: Int) {
+        let fm = FileManager.default
+        let work = fm.temporaryDirectory.appendingPathComponent("night", isDirectory: true)
+        try? fm.removeItem(at: work)
+        try? fm.createDirectory(at: work, withIntermediateDirectories: true)
         var now = Int64(Date().timeIntervalSince1970 * 1000) - Int64(hours) * 3_600_000 - 60_000
         let outages = [(4_320, 4_360), (11_100, 11_460), (20_400, 21_900), (27_000, 27_008), (33_600, 100_000)]
         let replay = ReplayH10(source: NightSignal(),
                                outagesMs: outages.map { KotlinLongRange(start: Int64($0.0) * 1000, endInclusive: Int64($0.1) * 1000) })
         let engine = EkgEngine(
-            dir: PlatformFile(path: dir.path),
+            dir: PlatformFile(path: work.path),
             clock: { KotlinLong(value: now) },
             settings: { Settings(startMode: .manual, stopOnManualPause: false) },
             adapter: { replay.strap },
@@ -37,6 +42,9 @@ enum DebugNight {
         _ = engine.stopTap()
         _ = engine.stopTap()
         engine.finish()
+        for file in (try? fm.contentsOfDirectory(at: work, includingPropertiesForKeys: nil)) ?? [] {
+            try? fm.moveItem(at: file, to: dir.appendingPathComponent(file.lastPathComponent))
+        }
     }
 }
 

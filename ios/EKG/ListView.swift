@@ -112,7 +112,7 @@ struct Status {
         if active { text = "● läuft gerade" }
         else if s.state == .unreadable { text = "⚠ Datei nicht lesbar" }
         else if s.state == .damaged { text = "⚠ beschädigt · \(export)" }
-        else if s.state == .recovered { text = "⚠ abgebrochen, gespeichert bis \(s.end.clockTime) · \(export)" }
+        else if s.state == .recovered { text = "⚠ abgebrochen, gespeichert bis \(s.end.clockTime)\n\(export)" }
         else if s.gapSeconds > 0 { text = "⚠ Lücken \(Format.shared.short(sec: s.gapSeconds)) · \(export)" }
         else { text = s.exported ? "✓ exportiert" : export }
     }

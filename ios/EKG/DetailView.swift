@@ -194,7 +194,7 @@ struct DetailView: View {
             HStack(spacing: 12) {
                 ForEach(Array(list.enumerated()), id: \.offset) { n, gap in
                     Button { start = max(0, min(gap.at - window / 2, total - window)) } label: {
-                        SmallKeyLabel { Text("Lücke bei \(time(gap.at)) · \(time(gap.length))") }
+                        SmallKeyLabel { Text("Lücke bei \(time(gap.at)) · Dauer \(time(gap.length))") }
                     }
                     .buttonStyle(KeyStyle())
                     .accessibilityLabel("Lücke \(n + 1) bei \(time(gap.at)), \(time(gap.length)) lang")

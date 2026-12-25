@@ -361,6 +361,7 @@ final class E2ETests: XCTestCase {
         XCTAssertTrue(gap.waitForExistence(timeout: 5), "the gap cannot be found in the recording")
         XCTAssertTrue(gap.label.hasPrefix("Lücke 1 bei 0:0"), gap.label)
         gap.tap()
+        app.swipeUp() // the gap keys above the export key
         shot("33-detail-gap-at-end")
     }
 
@@ -401,9 +402,10 @@ final class E2ETests: XCTestCase {
         took("page 5 times")
         let gaps = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'gap'"))
         XCTAssertEqual(gaps.count, 5, "every outage of the night is listed")
+        app.swipeUp() // the gap keys are below the export key at first
         from = Date()
         app.buttons["gap2"].tap()
-        XCTAssertFalse(app.staticTexts["windowLabel"].label.hasPrefix("0:30"))
+        label("windowLabel", contains: "3:04:") // the second outage starts at 3:05:00, shown in the middle
         took("jump to a gap")
         shot("41-night-gap")
         from = Date()
