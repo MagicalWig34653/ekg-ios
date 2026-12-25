@@ -100,16 +100,19 @@ struct RecordView: View {
     /// Same height while recording, so that the paper does not jump when a hint appears.
     private func notes(_ f: Field) -> some View {
         VStack(spacing: 8) {
-            if let warning = f.storageWarning {
+            let lost = live.markerLost && (model.stage == .running || model.stage == .asking)
+            if lost { // takes the place of the storage warning: "values stay in memory" is not true for a marker
+                Note(text: "⚠ Marker nicht gespeichert. Bitte am iPhone Platz schaffen und den Marker neu setzen.", color: Palette.warn)
+            } else if let warning = f.storageWarning {
                 let failing = warning.hasPrefix("Speichern")
-                Note(text: "⚠ \(warning)" + (failing ? "" : " Bitte Platz schaffen: Ist der Speicher voll, wird nichts mehr gesichert."),
+                Note(text: "⚠ \(warning)" + (failing ? " Bitte am iPhone Platz schaffen." : " Bitte Platz schaffen: Ist der Speicher voll, wird nichts mehr gesichert."),
                      color: Palette.warn)
                 if !failing {
                     Button { model.dismissStorage() } label: { SmallKeyLabel { Text("Verstanden") } }.buttonStyle(KeyStyle())
                 }
             }
             if let hint = hint(f) { Note(text: hint, color: Palette.warn) }
-            if model.stage == .ready || (hint(f) == nil && f.storageWarning == nil) { Note(text: notMedical) }
+            if model.stage == .ready || (hint(f) == nil && f.storageWarning == nil && !lost) { Note(text: notMedical) }
         }
         .frame(minHeight: 50, alignment: .top)
         .padding(.top, 12)

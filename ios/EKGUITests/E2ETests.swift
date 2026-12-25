@@ -233,7 +233,26 @@ final class E2ETests: XCTestCase {
         shot("39-markers-list")
     }
 
-    // MARK: Haptics (the app writes down every one it plays; the simulator cannot vibrate)
+    /** A marker that could not be saved is named as lost, felt as a failure and not counted; setting it again works. */
+    func testFailedMarkerIsNamedAndNotCounted() {
+        launch("-reset", "-markerFails", "-hapticLog", hapticLog)
+        app.buttons["Verstanden"].tap()
+        label("displayRight", contains: "Kontakt gut", timeout: 30)
+        app.buttons["Aufzeichnung starten"].tap()
+        label("displayLeft", contains: "Aufzeichnung läuft")
+        app.buttons["Marker setzen"].tap()
+        see("Marker nicht gespeichert", contains: true)
+        label("displaySummary", contains: "0 Marker")
+        played(["keyPress", "recordingStarted", "failure"])
+        shot("40-marker-failed")
+
+        app.buttons["Marker setzen"].tap()
+        label("displaySummary", contains: "1 Marker")
+        gone("Marker nicht gespeichert")
+        played(["keyPress", "recordingStarted", "failure", "marker"])
+    }
+
+ every one it plays; the simulator cannot vibrate)
 
     func testHapticsFollowTheEventsAndNeverTheHeartbeat() {
         launch("-reset", "-outage", "20-32", "-hapticLog", hapticLog)

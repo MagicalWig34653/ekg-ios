@@ -29,6 +29,8 @@ final class LiveValues: ObservableObject {
     @Published fileprivate(set) var linked = false
     @Published fileprivate(set) var contact: ContactState?
     @Published fileprivate(set) var battery: Int?
+    /// The last marker could not be saved; stays until one is saved.
+    @Published fileprivate(set) var markerLost = false
 }
 
 /** The app: one `EkgEngine` from the shared core, a tick and the chosen strap. All on the main thread. */
@@ -71,6 +73,8 @@ final class AppModel: ObservableObject {
     private var keepGoing = false
     private var hapticWatch = HapticWatch()
     private var previews: [String: Preview] = [:]
+    /// Debug only: markers still to fail, as if the storage were full.
+    private lazy var failingMarkers = debug.markerFails ? 1 : 0
 
     var recording: Bool { field.map { $0.kind != .off } ?? false }
     var activeId: String? { engine.activeId }
@@ -258,6 +262,7 @@ final class AppModel: ObservableObject {
             Haptics.app.signal(.recordingStarted)
             startedAt = AppModel.now()
             justFinished = nil
+            live.markerLost = false
             newPaper()
         } catch {
             self.error = "Die Aufzeichnung ließ sich nicht anlegen. Ist der Speicher voll?"
@@ -296,9 +301,16 @@ final class AppModel: ObservableObject {
     }
 
     func marker() {
-        if engine.marker(source: .fieldTap) {
+        let saved = failingMarkers == 0 && engine.marker(source: .fieldTap)
+        if failingMarkers > 0 { failingMarkers -= 1 }
+        if saved {
             Haptics.app.signal(.marker)
             paper.mark(Int(engine.field().markerCount))
+            live.markerLost = false
+        } else if recording {
+            live.markerLost = true
+            Haptics.app.signal(.failure)
+            hapticWatch.failureShown() // the storage warning of the next tick is the same event
         }
         tick()
     }
