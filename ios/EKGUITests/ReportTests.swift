@@ -1,0 +1,75 @@
+import PDFKit
+import XCTest
+
+/** The PDF report from invented data, checked through its text; no app is launched. */
+final class ReportTests: XCTestCase {
+    private static let rate = 130
+
+    /** Invented trace: a narrow spike every 0.8 s (75 per minute), with a gap and a marker list as given. */
+    private func input(seconds: Int = 120, markers: [Int] = [40, 90], gap: Range<Int>? = 60..<70,
+                       poor: Range<Int>? = 100..<110, strap: String = "Beispieldaten") -> ReportInput {
+        let rate = Self.rate
+        var values = (0..<seconds * rate).map { i -> Int16 in
+            let phase = i % 104
+            return phase < 3 ? 900 : phase < 40 ? 0 : phase < 60 ? 150 : 0
+        }
+        if let gap { for i in gap.lowerBound * rate..<gap.upperBound * rate { values[i] = ReportInput.missing } }
+        return ReportInput(start: Date(timeIntervalSince1970: 1_798_200_000), strap: strap, rate: rate, values: values,
+                           markers: markers.map { $0 * rate }, poor: poor.map { [$0.lowerBound * rate..<$0.upperBound * rate] } ?? [])
+    }
+
+    private func pages(_ input: ReportInput, file: StaticString = #filePath, line: UInt = #line) -> [String] {
+        guard let pdf = PDFDocument(data: reportPDF(input)) else {
+            XCTFail("not a PDF", file: file, line: line)
+            return []
+        }
+        return (0..<pdf.pageCount).map { pdf.page(at: $0)?.string ?? "" }
+    }
+
+    func testOverviewAndOneStripPerMarker() {
+        let pages = pages(input())
+        XCTAssertEqual(pages.count, 3)
+        guard pages.count == 3 else { return }
+        for part in ["Übersicht", "Puls über die Aufzeichnung", "0:02:00", "75 / 75", "Lücken", "0:01:00 – 0:01:10",
+                     "Schlechtes Signal", "0:01:40 – 0:01:50", "Marker 1", "Marker 2", "BEISPIELDATEN"] {
+            XCTAssertTrue(pages[0].contains(part), "\(part) missing on page 1: \(pages[0])")
+        }
+        XCTAssertTrue(pages[1].contains("Marker 1 bei 0:00:40"), pages[1])
+        XCTAssertTrue(pages[2].contains("Marker 2 bei 0:01:30"), pages[2])
+        XCTAssertTrue(pages[1].contains("25 mm/s") && pages[1].contains("10 mm/mV"), pages[1])
+    }
+
+    func testEveryPageSaysNoMedicalDeviceAndNothingIsJudged() {
+        let pages = pages(input(markers: [5, 20, 40, 45, 80, 90, 95, 115, 118]))
+        XCTAssertGreaterThan(pages.count, 10, "a long table continues on a second overview page")
+        for (n, page) in pages.enumerated() {
+            XCTAssertTrue(page.contains("Kein Medizinprodukt"), "page \(n + 1)")
+            XCTAssertTrue(page.contains("Seite \(n + 1) von \(pages.count)"), "page \(n + 1)")
+            for word in ["normal", "gefährlich", "unauffällig"] { XCTAssertFalse(page.lowercased().contains(word), word) }
+        }
+    }
+
+    func testGapAndPoorSignalAreNamedOnTheStrip() {
+        let pages = pages(input(markers: [65, 105]))
+        guard pages.count == 3 else { return XCTFail("\(pages.count) pages") }
+        XCTAssertTrue(pages[1].contains("Lücke, keine Werte"), pages[1])
+        XCTAssertFalse(pages[1].contains("schlechtes Signal"), pages[1])
+        XCTAssertTrue(pages[2].contains("schlechtes Signal"), pages[2])
+    }
+
+    func testWithoutMarkersThereAreNoStripsAndItSaysWhy() {
+        let pages = pages(input(seconds: 8, markers: [], gap: nil, poor: nil, strap: "Polar H10"))
+        XCTAssertEqual(pages.count, 1)
+        XCTAssertTrue(pages.first?.contains("keine Marker gesetzt") == true, pages.first ?? "")
+        XCTAssertFalse(pages.first?.contains("BEISPIELDATEN") == true)
+    }
+
+    /** Not a check: leaves an example report next to the screenshots, for the review. */
+    func testWritesTheExample() throws {
+        guard let dir = ProcessInfo.processInfo.environment["SHOTS_DIR"] else { return }
+        let url = URL(fileURLWithPath: dir)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        try reportPDF(input(seconds: 600, markers: [130, 410], gap: 250..<290, poor: 480..<510))
+            .write(to: url.appendingPathComponent("report-example.pdf"))
+    }
+}
