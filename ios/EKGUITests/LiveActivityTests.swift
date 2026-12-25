@@ -202,9 +202,9 @@ extension E2ETests {
 
     private func key(_ label: String) -> XCUIElement { springboard.buttons[label].firstMatch }
 
-    /** A small CI machine takes several seconds to hand a key to the app and to draw the answer. */
+    /** A busy CI simulator has taken almost 3 minutes to hand a key to the running app. */
     private func expectKey(_ label: String, _ why: String, file: StaticString = #filePath, line: UInt = #line) {
-        XCTAssertTrue(key(label).waitForExistence(timeout: 60), why, file: file, line: line)
+        XCTAssertTrue(key(label).waitForExistence(timeout: 240), why, file: file, line: line)
     }
 
     /**
