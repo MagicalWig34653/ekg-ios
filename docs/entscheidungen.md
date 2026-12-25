@@ -50,6 +50,8 @@ Helles Gerätegehäuse mit erhabenen Tasten, schwarze Punktanzeige, laufendes Sc
 | 25.12.2026 | Gezeichnet wird in `ios/EKG/Report.swift` ohne den Kern, damit ein Test es ohne App prüft. A4 quer, 25 mm/s und 10 mm/mV, ungefiltert; Streifen an eigenen Markern und Stellen der App (siehe unten) | die App bewertet nichts |
 | 25.12.2026 | Schlechtes Signal bestimmt der `ContactMonitor` des Kerns, Sekunde für Sekunde; Beginn und Ende werden um seine drei Fenster zurückdatiert. Lücken sind getrennt (grau), schlechtes Signal schraffiert | dieselbe Regel wie während der Aufnahme, keine zweite Fassung; auch schwarz-weiß unterscheidbar |
 | 25.12.2026 | Puls je 10 s aus dem mittleren Abstand der Spitzen (Median); Abschnitte mit Lücke oder schlechtem Signal bleiben leer | der Gurt-Puls steht nicht in der Aufzeichnung; lieber eine Lücke als eine geratene Zahl |
+| 25.12.2026 | Unter den Streifen stehen die Abstände der Schläge in ms, nicht über Lücken oder schlechtes Signal. Die Stelle (3 s vor und nach dem Marker) ist farbig hinterlegt und geklammert; die Fußzeile sagt, dass Stellen ohne Markierung nicht als unauffällig bewertet sind | wie in der Vorlage; der Marker ist der Moment des Antippens, die Stelle liegt darum herum |
+| 25.12.2026 | Die exportierten Dateien stehen nach dem Export direkt unter dem Kopf der Aufzeichnung | das PDF allein ist ohne Scrollen zu öffnen und zu teilen |
 
 ## Stellen zum Nachschauen (Karte CFAC8407)
 

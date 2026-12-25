@@ -7,6 +7,7 @@ struct PaperContent {
     var markers: [PaperMarker] = []
     var spots: [PaperSpot] = []
     var gaps: [Range<Int>] = []
+    var poor: [Range<Int>] = [] // disturbed signal, not searched
     var scale = PaperScale()
     var gapName = "Lücke"
     /// Printed along the paper: this is not anybody's ECG.
@@ -49,6 +50,7 @@ struct PaperView: View {
             stamps(ctx, size, x)
             for spot in content.spots { tint(spot, ctx, size, x) }
             trace(ctx, size, x)
+            for part in content.poor { disturbed(part, ctx, size, x) }
             for gap in content.gaps { draw(gap, ctx, size, x) }
             for spot in content.spots { label(spot, ctx, size, x) }
             for marker in content.markers { draw(marker, ctx, size, x) }
@@ -93,6 +95,21 @@ struct PaperView: View {
             down = true
         }
         ctx.stroke(path, with: .color(Palette.ink), style: StrokeStyle(lineWidth: small ? 1.3 : 1.7, lineJoin: .round))
+    }
+
+    /// Measured, but too disturbed to be searched: a hatched band under the trace, with words.
+    private func disturbed(_ part: Range<Int>, _ ctx: GraphicsContext, _ size: CGSize, _ x: (Double) -> Double) {
+        let left = max(x(Double(part.lowerBound)), -4), right = min(x(Double(part.upperBound)), size.width + 4)
+        guard right - left > 1, !small else { return }
+        let band = CGRect(x: left, y: size.height - 12, width: right - left, height: 12)
+        Hatching.draw(ctx, band, Palette.paperMuted)
+        let text = ctx.resolve(Text("Signal gestört").font(.custom("B612-Bold", fixedSize: 12)).foregroundColor(Palette.ink))
+        let box = text.measure(in: size)
+        let visible = min(right, size.width - 14)
+        guard box.width + 12 < visible - max(left, 0) else { return }
+        let middle = (max(left, 0) + visible) / 2
+        ctx.fill(Path(CGRect(x: middle - box.width / 2 - 4, y: size.height - 32, width: box.width + 8, height: 18)), with: .color(Palette.paper))
+        ctx.draw(text, at: CGPoint(x: middle, y: size.height - 23))
     }
 
     /// Nothing was measured here: blank paper in a dashed frame.
@@ -162,6 +179,20 @@ struct PaperView: View {
             c.stroke(Path(roundedRect: frame, cornerRadius: 3), with: .color(Palette.error), lineWidth: 1.5)
             c.draw(text, at: .zero)
         }
+    }
+}
+
+/** Slanted lines: disturbed signal, told from a gap without colour. Used by the curve and the pulse chart. */
+enum Hatching {
+    static func draw(_ ctx: GraphicsContext, _ area: CGRect, _ color: Color) {
+        var c = ctx
+        c.clip(to: Path(area))
+        var lines = Path()
+        for x in stride(from: area.minX - area.height, through: area.maxX, by: 6) {
+            lines.move(to: CGPoint(x: x, y: area.maxY))
+            lines.addLine(to: CGPoint(x: x + area.height, y: area.minY))
+        }
+        c.stroke(lines, with: .color(color), lineWidth: 1)
     }
 }
 

@@ -41,6 +41,14 @@ struct Place: Identifiable {
     var marker: Int? // the user's marker number
     var spot: Spot?
     var id: Int { number }
+    /** What is highlighted in the curve: 3 s around a marker, a spot over its length, at least half a second. */
+    func stretch(rate: Int, total: Int) -> Range<Int> {
+        guard marker != nil else {
+            let short = max(0, rate / 2 - range.count)
+            return max(0, range.lowerBound - short / 2)..<max(0, min(total, range.upperBound + short - short / 2))
+        }
+        return max(0, range.lowerBound - 3 * rate)..<max(0, min(total, range.lowerBound + 3 * rate + 1))
+    }
     var title: String {
         guard let spot else { return "Dein Marker \(marker ?? 0)" }
         return spot.count > 1 ? "\(spot.kind.title) (\(spot.count)×)" : spot.kind.title
@@ -89,19 +97,41 @@ struct ReportInput {
         }
     }
 
-    /** From the median distance between the peaks (over 60 % of the deflection, at least 0.3 s apart). */
-    static func beatsPerMinute(_ values: ArraySlice<Int16>, rate: Int) -> Double? {
-        let sorted = values.sorted()
-        guard let low = sorted.first, let high = sorted.last else { return nil }
-        let base = Int(sorted[sorted.count / 2])
-        let up = Int(high) - base, down = base - Int(low)
+    /**
+     * The peaks of the beats: the highest sample over 60 % of the usual deflection, at least 0.3 s apart. The usual
+     * deflection is the median over pieces of 2 s, so that one spike of noise does not hide the beats around it.
+     */
+    static func beats(_ values: ArraySlice<Int16>, rate: Int) -> [Int] {
+        let present = values.filter { $0 != ReportInput.missing }.sorted()
+        guard !present.isEmpty else { return [] }
+        let base = Int(present[present.count / 2])
+        var ups: [Int] = [], downs: [Int] = []
+        for from in stride(from: values.startIndex, to: values.endIndex, by: 2 * rate) {
+            let piece = values[from..<min(from + 2 * rate, values.endIndex)].filter { $0 != ReportInput.missing }
+            guard let low = piece.min(), let high = piece.max() else { continue }
+            ups.append(Int(high) - base)
+            downs.append(base - Int(low))
+        }
+        let up = ups.sorted()[ups.count / 2], down = downs.sorted()[downs.count / 2]
         let sign = down > up ? -1 : 1 // strap worn upside down
         let peak = max(up, down)
-        guard peak >= 200 else { return nil }
+        guard peak >= 200 else { return [] }
         var peaks: [Int] = []
-        for i in values.indices where Double(sign * (Int(values[i]) - base)) > 0.6 * Double(peak) {
-            if peaks.last.map({ Double(i - $0) > 0.3 * Double(rate) }) ?? true { peaks.append(i) }
+        for i in values.indices where values[i] != ReportInput.missing {
+            let height = sign * (Int(values[i]) - base)
+            guard Double(height) > 0.6 * Double(peak) else { continue }
+            if let last = peaks.last, Double(i - last) <= 0.3 * Double(rate) {
+                if height > sign * (Int(values[last]) - base) { peaks[peaks.count - 1] = i }
+            } else {
+                peaks.append(i)
+            }
         }
+        return peaks
+    }
+
+    /** From the median distance between the peaks. */
+    static func beatsPerMinute(_ values: ArraySlice<Int16>, rate: Int) -> Double? {
+        let peaks = beats(values, rate: rate)
         guard peaks.count >= 4 else { return nil }
         let distances = zip(peaks.dropFirst(), peaks).map { $0 - $1 }.sorted()
         return 60 * Double(rate) / Double(distances[distances.count / 2])
@@ -229,6 +259,8 @@ private struct Report {
         let example = isExample ? "BEISPIELDATEN · " : ""
         text("\(example)Kein Medizinprodukt. Keine Diagnose, kein Ersatz für ärztliche Untersuchung. Bei Beschwerden zum Arzt, im Notfall 112.",
              margin, 195, 8, color: muted)
+        text("Markiert sind deine Marker und was die App selbst gefunden hat. Stellen ohne Markierung sind nicht als unauffällig bewertet.",
+             margin, 199, 8, color: muted)
         text("Seite \(number) von \(pageCount)", rightEdge, 195, 8, color: muted, align: .right)
     }
 
@@ -239,13 +271,15 @@ private struct Report {
         let mean = known.isEmpty ? "–" : "\(Int((known.reduce(0, +) / Double(known.count)).rounded()))"
         let span = known.isEmpty ? "–" : "\(Int(known.min()!.rounded())) / \(Int(known.max()!.rounded()))"
         let lost = gaps.reduce(0) { $0 + $1.count }
+        let lostShown = gaps.reduce(0) { $0 + shownSeconds($1) }
         let poorSeconds = input.poor.reduce(0) { sum, p in
             sum + p.count - gaps.reduce(0) { $0 + $1.clamped(to: p).count }
         }
         // rounded down: 99.6 % is not all of it
         let usable = total == 0 ? 0 : (total - lost - poorSeconds) * 100 / total
         let tiles = [("Dauer", time(total)), ("Puls Mittel", mean), ("Puls min / max", span), ("Brauchbares Signal", total < 10 * input.rate ? "nicht geprüft" : "\(usable) %"),
-                     ("Lücken", lost == 0 ? "keine" : time(lost)), ("Schlechtes Signal", poorSeconds == 0 ? "keins" : time(poorSeconds)),
+                     ("Lücken", lost == 0 ? "keine" : time(lostShown * input.rate)),
+                     ("Schlechtes Signal", poorSeconds == 0 ? "keins" : time((poorSeconds + input.rate - 1) / input.rate * input.rate)),
                      ("Deine Marker", "\(input.markers.count)"), ("Von der App", input.searched ? "\(input.spots.count)" : "–")]
         let width = (rightEdge - margin - 7 * 3) / 8
         for (i, tile) in tiles.enumerated() {
@@ -281,16 +315,20 @@ private struct Report {
         }
         text("Blau: deine Marker. Braun: von der App an sichtbaren Merkmalen der Kurve markiert, keine Bewertung. Puls je 10 s aus brauchbarem Signal.",
              margin, 174, 8.5)
-        text("Die App kann Stellen übersehen oder falsch markieren, erst recht bei Bewegung. Grau = Lücke. Schraffiert = Signal gestört, dort wird nicht gesucht.",
+        text("Die App kann Stellen übersehen oder falsch markieren, erst recht bei Bewegung. Grau = Lücke. Schraffiert = schlechtes Signal: dort sucht die App nicht.",
              margin, 178.5, 8.5)
         if !gaps.isEmpty { text("Lücken: " + list(gaps), margin, 183, 8.5) }
         if !input.poor.isEmpty { text("Schlechtes Signal: " + list(input.poor), margin, 187.5, 8.5) }
     }
 
     private func list(_ ranges: [Range<Int>]) -> String {
-        let shown = ranges.prefix(6).map { "\(time($0.lowerBound)) – \(time($0.upperBound))" }.joined(separator: ", ")
+        let shown = ranges.prefix(6).map { "\(time($0.lowerBound)) – \(time(endSecond($0) * input.rate))" }.joined(separator: ", ")
         return ranges.count > 6 ? "\(shown) und \(ranges.count - 6) weitere (im Pulsverlauf zu sehen)" : shown
     }
+
+    private func endSecond(_ range: Range<Int>) -> Int { (range.upperBound + input.rate - 1) / input.rate }
+
+    private func shownSeconds(_ range: Range<Int>) -> Int { endSecond(range) - range.lowerBound / input.rate }
 
     private func chart(_ g: CGContext) {
         let left = margin + 10, right = rightEdge - 4, top: CGFloat = 65, bottom: CGFloat = 102
@@ -362,16 +400,35 @@ private struct Report {
     private func strips(_ g: CGContext, _ place: Place, from: Int) {
         let row = 10 * input.rate
         let length = min(3 * row, total)
-        text("30 Sekunden um die Stelle · 25 mm/s · 10 mm/mV · Eichzacke = 1 mV · ungefiltert, Nulllinie je Zeile ausgerichtet",
+        text("30 Sekunden um die Stelle · 25 mm/s · 10 mm/mV · Eichzacke = 1 mV · Zahlen unter der Kurve = Abstand der Schläge in ms",
              margin, 28, 9)
-        if let spot = place.spot { text("Von der App markiert: " + spot.kind.rule, margin, 32.5, 9, bold: true, color: spotBrown) }
+        text("Ungefiltert, Nulllinie je Zeile ausgerichtet. Farbig und geklammert: blau 3 s vor und nach deinem Marker, braun von der App markiert.",
+             margin, 32, 9)
+        if let spot = place.spot { text("Von der App markiert: " + spot.kind.rule, margin, 36, 9, bold: true, color: spotBrown) }
+        let intervals = distances(from..<from + length)
         for n in 0..<(length + row - 1) / row {
             let start = from + n * row
-            strip(g, start..<min(start + row, from + length), top: 39 + CGFloat(n) * 50)
+            strip(g, start..<min(start + row, from + length), top: 41 + CGFloat(n) * 49, intervals: intervals)
+        }
+        var legend: [String] = []
+        if gaps.contains(where: { $0.overlaps(from..<from + length) }) { legend.append("Grau = Lücke (keine Werte empfangen).") }
+        if input.poor.contains(where: { $0.overlaps(from..<from + length) }) {
+            legend.append("Schraffiert = schlechtes Signal (flach oder stark verrauscht).")
+        }
+        if !legend.isEmpty { text(legend.joined(separator: " ") + " Dort stehen keine Abstände.", margin, 187, 8.5) }
+    }
+
+    /** Distances between neighbouring beats; none across a gap or poor signal. */
+    private func distances(_ range: Range<Int>) -> [(middle: Int, ms: Int)] {
+        let peaks = ReportInput.beats(input.values[range], rate: input.rate)
+        return zip(peaks, peaks.dropFirst()).compactMap { a, b in
+            let span = a..<b + 1
+            guard !gaps.contains(where: { $0.overlaps(span) }), !input.poor.contains(where: { $0.overlaps(span) }) else { return nil }
+            return ((a + b) / 2, Int((Double(b - a) * 1000 / Double(input.rate)).rounded()))
         }
     }
 
-    private func strip(_ g: CGContext, _ range: Range<Int>, top: CGFloat) {
+    private func strip(_ g: CGContext, _ range: Range<Int>, top: CGFloat, intervals: [(middle: Int, ms: Int)]) {
         let left = margin + 12, height: CGFloat = 40, width: CGFloat = 250 // 10 s
         func x(_ index: Int) -> CGFloat { left + width * CGFloat(index - range.lowerBound) / CGFloat(10 * input.rate) }
 
@@ -388,6 +445,15 @@ private struct Report {
         let inverted = !present.isEmpty && median - Int(present[0]) > Int(present[present.count - 1]) - median
         let zero = top + (inverted ? 15 : 25)
         func y(_ value: Int16) -> CGFloat { zero - CGFloat(Int(value) - median) / 100 } // 10 mm per mV
+
+        // markers and the app's places, tinted behind the trace
+        let marked: [(Place, UIColor)] = places.compactMap {
+            $0.stretch(rate: input.rate, total: total).overlaps(range) ? ($0, $0.marker == nil ? spotBrown : markerBlue) : nil
+        }
+        for (place, color) in marked {
+            let shown = place.stretch(rate: input.rate, total: total).clamped(to: range)
+            fill(rect(x(shown.lowerBound), top, x(shown.upperBound) - x(shown.lowerBound), height), color.withAlphaComponent(0.13))
+        }
 
         let pulseShape = UIBezierPath()
         pulseShape.move(to: point(margin + 2, zero))
@@ -420,7 +486,12 @@ private struct Report {
             let part = gap.clamped(to: range)
             let box = rect(x(part.lowerBound), top, x(part.upperBound) - x(part.lowerBound), height)
             fill(box, gapFill)
-            if part.count >= 2 * input.rate { text("Lücke, keine Werte", x(part.lowerBound) + 2, top + 17, 9, bold: true) }
+            // a short gap gets the short word, on white so that it reads next to the trace
+            let wide = CGFloat(part.count) * 25 / CGFloat(input.rate) >= 34
+            let middle = (x(part.lowerBound) + x(part.upperBound)) / 2
+            let half: CGFloat = wide ? 17 : 5.5
+            fill(rect(middle - half, top + 16.6, 2 * half, 4.8), .white)
+            text(wide ? "Lücke, keine Werte" : "Lücke", middle, top + 17, 9, bold: true, align: .center)
         }
         for poor in input.poor where poor.overlaps(range) {
             let part = poor.clamped(to: range)
@@ -430,24 +501,24 @@ private struct Report {
             fill(rect(start + 0.3, top + 5.5, 31, 4.2), .white) // readable over a noisy trace
             text("schlechtes Signal", start + 1, top + 5.8, 8, bold: true, color: poorLine)
         }
-        // the app's places: a tinted stretch with a bracket, readable in black and white too
-        for place in places where place.marker == nil && place.range.overlaps(range) {
-            let part = place.range.clamped(to: range)
-            let start = x(part.lowerBound), end = max(x(part.upperBound), start + 1)
-            fill(rect(start, top, end - start, height), spotBrown.withAlphaComponent(0.14))
-            line(start, top + height - 1, end, top + height - 1, spotBrown, 1.2)
-            for (edge, inside) in [(start, place.range.lowerBound), (end, place.range.upperBound - 1)] where range.contains(inside) {
-                line(edge, top + height - 4, edge, top + height - 1, spotBrown, 1.2)
+        // bracket above the place: seen in black and white too
+        for (place, color) in marked {
+            let part = place.stretch(rate: input.rate, total: total)
+            let shown = part.clamped(to: range)
+            let start = x(shown.lowerBound), end = x(shown.upperBound)
+            line(start, top - 1, end, top - 1, color, 1.2)
+            if shown.lowerBound == part.lowerBound {
+                line(start, top - 1, start, top + 2, color, 1.2)
+                badge(place.number, start + 3.5, top + 2, color)
             }
-            if range.contains(place.range.lowerBound) { badge(place.number, start, top, spotBrown) }
+            if shown.upperBound == part.upperBound { line(end, top - 1, end, top + 2, color, 1.2) }
         }
-        for place in places where place.marker != nil && range.contains(place.range.lowerBound) {
-            let at = x(place.range.lowerBound)
-            line(at, top, at, top + height, markerBlue, 1.2)
-            badge(place.number, at, top, markerBlue)
+        for interval in intervals where range.contains(interval.middle) {
+            let inPlace = marked.contains { $0.0.stretch(rate: input.rate, total: total).contains(interval.middle) }
+            text("\(interval.ms)", x(interval.middle), top + height + 0.8, 7, bold: inPlace, color: inPlace ? ink : muted, align: .center)
         }
         text("\(time(range.lowerBound))", left + 1, top + height - 4.5, 8)
-        if cut { text("Ausschlag über den Rand abgeschnitten", left + width, top + height + 1, 7.5, color: muted, align: .right) }
+        if cut { text("Ausschlag über den Rand abgeschnitten", left + width, top + height + 4, 7.5, color: muted, align: .right) }
     }
 
     // MARK: Texts

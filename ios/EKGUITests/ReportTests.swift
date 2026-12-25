@@ -60,7 +60,11 @@ final class ReportTests: XCTestCase {
         for (n, page) in pages.enumerated() {
             XCTAssertTrue(page.contains("Kein Medizinprodukt"), "page \(n + 1)")
             XCTAssertTrue(page.contains("Seite \(n + 1) von \(pages.count)"), "page \(n + 1)")
-            for word in ["normal", "gefährlich", "unauffällig"] { XCTAssertFalse(page.lowercased().contains(word), word) }
+            // the one sentence with such a word says that nothing is rated
+            let disclaimer = "Stellen ohne Markierung sind nicht als unauffällig bewertet."
+            XCTAssertTrue(page.contains(disclaimer), "page \(n + 1)")
+            let rest = page.replacingOccurrences(of: disclaimer, with: "").lowercased()
+            for word in ["normal", "gefährlich", "unauffällig"] { XCTAssertFalse(rest.contains(word), word) }
         }
     }
 
@@ -114,7 +118,36 @@ final class ReportTests: XCTestCase {
         XCTAssertTrue(pages[3].contains("mehr als 2 Sekunden kein Schlag"), pages[3])
         for (n, page) in pages.enumerated() {
             XCTAssertTrue(page.contains("Kein Medizinprodukt"), "page \(n + 1)")
-            for word in ["normal", "gefährlich", "unauffällig"] { XCTAssertFalse(page.lowercased().contains(word), word) }
+            let rest = page.replacingOccurrences(of: "Stellen ohne Markierung sind nicht als unauffällig bewertet.", with: "")
+            for word in ["normal", "gefährlich", "unauffällig"] { XCTAssertFalse(rest.lowercased().contains(word), word) }
+        }
+    }
+
+    /** A single early beat is one sample for all the app may know; it still has to be seen on the strip. */
+    func testASpotWithoutLengthIsStillMarkedOnItsStrip() {
+        var report = input(markers: [], gap: nil, poor: nil)
+        report.spots = [Spot(kind: .earlyBeat, range: 40 * Self.rate..<40 * Self.rate)]
+        XCTAssertGreaterThan(brownPixels(reportPDF(report), page: 1), 200, "tint, bracket and number")
+    }
+
+    /** Brown pixels in the strips of a page, below the heading lines. */
+    private func brownPixels(_ data: Data, page: Int) -> Int {
+        guard let pdf = PDFDocument(data: data), let sheet = pdf.page(at: page) else { return 0 }
+        let size = sheet.bounds(for: .mediaBox).size
+        let width = Int(size.width), height = Int(size.height)
+        var pixels = [UInt8](repeating: 255, count: width * height * 4)
+        pixels.withUnsafeMutableBytes { raw in
+            guard let g = CGContext(data: raw.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                                    space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
+            sheet.draw(with: .mediaBox, to: g)
+        }
+        // memory starts at the top row; 40 mm from the top is below the heading lines
+        return (Int(40 * 72 / 25.4)..<height).reduce(0) { sum, y in
+            sum + (0..<width).filter { x in
+                let at = (y * width + x) * 4
+                let r = Int(pixels[at]), g = Int(pixels[at + 1]), b = Int(pixels[at + 2])
+                return r - b > 40 && g - b > 20 && r - g > 15 && r - g < 90
+            }.count
         }
     }
 
@@ -142,6 +175,25 @@ final class ReportTests: XCTestCase {
         let notSearched = pages(report).first ?? ""
         XCTAssertTrue(notSearched.contains("nicht nach Stellen gesucht"), notSearched)
         XCTAssertFalse(notSearched.contains("Keine Stellen markiert"), notSearched)
+    }
+
+    func testStripsShowTheDistanceOfTheBeatsInMilliseconds() {
+        let strip = pages(input(markers: [40], gap: nil, poor: nil)).last ?? ""
+        XCTAssertTrue(strip.contains("Abstand der Schläge in ms"), strip)
+        XCTAssertGreaterThan(strip.components(separatedBy: "800").count, 30, strip) // one beat every 0.8 s
+    }
+
+    func testAShortGapIsNamedOnItsStripToo() {
+        let strip = pages(input(markers: [65], gap: 65..<66, poor: nil)).last ?? ""
+        XCTAssertGreaterThan(strip.components(separatedBy: "Lücke").count, 2, "label and legend: \(strip)")
+    }
+
+    /** The total of the tile and the listed times must add up. */
+    func testGapTimesAndTotalAgree() {
+        var broken = input(markers: [], gap: nil, poor: nil)
+        for i in 28 * Self.rate + 60..<33 * Self.rate + 40 { broken.values[i] = ReportInput.missing }
+        let page = pages(broken).first ?? ""
+        XCTAssertTrue(page.contains("0:00:28 – 0:00:34") && page.contains("0:00:06"), page)
     }
 
     /** Not a check: leaves an example report next to the screenshots, for the review. */

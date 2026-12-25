@@ -105,19 +105,33 @@ private struct PulseChart: View {
                     Text(review.time(review.input.values.count))
                 }
                 .font(.caption2).foregroundStyle(Palette.paperMuted)
+                if let legend { Text(legend).font(.caption2).foregroundStyle(Palette.paperMuted) }
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Pulsverlauf, \(Int(low.rounded())) bis \(Int(high.rounded())) Schläge je Minute")
+            .accessibilityLabel("Pulsverlauf, \(Int(low.rounded())) bis \(Int(high.rounded())) Schläge je Minute. \(legend ?? "")")
             .accessibilityIdentifier("pulseChart")
         } else {
             Text("Kein Pulsverlauf: zu wenig brauchbares Signal.").font(.footnote).foregroundStyle(Palette.paperMuted)
         }
     }
 
+    /// What breaks the line, only as far as it occurs.
+    private var legend: String? {
+        let parts = [review.input.gaps.isEmpty ? nil : "Grau: Lücke", review.input.poor.isEmpty ? nil : "Schraffiert: Signal gestört"]
+            .compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
     private func draw(_ ctx: GraphicsContext, _ size: CGSize, low: Double, high: Double) {
         let total = Double(max(1, review.input.values.count))
         func x(_ index: Int) -> CGFloat { 10 + (size.width - 20) * CGFloat(Double(index) / total) }
         func y(_ bpm: Double) -> CGFloat { size.height - (size.height - 28) * CGFloat((bpm - low) / (high - low)) - 2 }
+
+        func area(_ r: Range<Int>) -> CGRect {
+            CGRect(x: x(r.lowerBound), y: 20, width: max(1.5, x(r.upperBound) - x(r.lowerBound)), height: size.height - 20)
+        }
+        for r in review.input.gaps { ctx.fill(Path(area(r)), with: .color(Palette.paperMuted.opacity(0.3))) }
+        for r in review.input.poor { Hatching.draw(ctx, area(r), Palette.paperMuted) }
 
         var taken = -CGFloat.infinity // numbers that would cover each other are left out; the line stays
         for place in places {

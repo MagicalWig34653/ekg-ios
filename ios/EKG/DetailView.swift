@@ -27,8 +27,9 @@ struct DetailView: View {
                     VStack(spacing: 0) {
                         topRow
                         display(item)
-                        strip(item).id("strip")
+                        // right under the head: the report can be opened without scrolling
                         if !files.isEmpty && !active { exported }
+                        strip(item).id("strip")
                         if let c = contents, c.sampleCount > 0 { places(c, page) }
                         Note(text: notMedical).padding(.vertical, 16)
                     }
@@ -154,7 +155,10 @@ struct DetailView: View {
         if item.isExample { paper.stamp = item.strap?.uppercased() }
         if let review { // the numbers of the list
             paper.markers = review.places.compactMap { p in p.marker.map { _ in PaperMarker(index: p.range.lowerBound, number: p.number) } }
-            paper.spots = active ? [] : review.places.filter { $0.spot != nil }.map { PaperSpot(range: $0.range, number: $0.number) }
+            paper.spots = active ? [] : review.places.filter { $0.spot != nil }.map {
+                PaperSpot(range: $0.stretch(rate: review.input.rate, total: review.input.values.count), number: $0.number)
+            }
+            paper.poor = active ? [] : review.input.poor
         }
         return paper
     }
@@ -215,7 +219,7 @@ struct DetailView: View {
             } else if !files.isEmpty {
                 ShareLink(items: files) { MainKeyLabel(title: "Teilen") { symbol("square.and.arrow.up") } }
                     .accessibilityLabel("Teilen")
-                explain("✓ Exportiert", "PDF, Messwerte und Prüfsumme, auch in der Dateien-App unter „Auf meinem iPhone › EKG“.")
+                explain("✓ Exportiert", "Nur das PDF: oben „Ansehen“, dort teilen. „Teilen“ hier gibt alle Dateien weiter.")
             } else if exportError {
                 Button { export(item) } label: { MainKeyLabel(title: "Nochmal") { symbol("arrow.clockwise") } }
                     .accessibilityLabel("Noch einmal versuchen")
@@ -249,6 +253,7 @@ struct DetailView: View {
 
     private var exported: some View {
         TextStrip(title: "Exportierte Dateien") {
+            Text("Auch in der Dateien-App unter „Auf meinem iPhone › EKG“.").font(.footnote).foregroundStyle(Palette.paperMuted)
             ForEach(files, id: \.self) { url in
                 if url.pathExtension == "pdf" {
                     Button { viewing = url } label: {
