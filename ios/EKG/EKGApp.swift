@@ -43,6 +43,18 @@ struct RootView: View {
                     .tabItem { Label("Aufzeichnungen", image: "TabList") }
                     .tag(Tab.list)
             }
+            .alert("Aufzeichnung abgebrochen", isPresented: Binding(get: { model.aborted != nil }, set: { _ in }),
+                   presenting: model.aborted) { item in
+                Button("Ansehen") {
+                    model.acknowledgeAbort()
+                    model.tab = .list
+                    model.opened = [item.id]
+                }
+                Button("OK", role: .cancel) { model.acknowledgeAbort() }
+            } message: { item in
+                Text("Die App wurde während der Aufzeichnung beendet. Gespeichert ist alles vom \(item.date.full) "
+                     + "bis \(item.end.clockTime). Danach wurde nichts mehr aufgezeichnet.")
+            }
         }
     }
 }

@@ -129,6 +129,9 @@ struct DetailView: View {
             .padding(.top, 24)
             if total > window { paging(total) }
             if !c.markers.isEmpty { markers(c.markers.map { Double($0.sampleIndex) / rate }, total: total) }
+            if !c.gaps.isEmpty {
+                gaps(c.gaps.map { (Double($0.afterIndex) / rate, Double($0.nextIndex - $0.afterIndex) / rate) }, total: total)
+            }
         } else {
             TextStrip(title: "⚠ Diese Aufzeichnung lässt sich nicht anzeigen.") {
                 Text("Die Datei ist leer oder nicht lesbar. Du kannst sie über „Mehr“ oben rechts löschen.")
@@ -183,6 +186,26 @@ struct DetailView: View {
         }
         .scrollIndicators(.hidden)
         .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+    }
+
+    /// Jump to a gap: without this, a few minutes without signal cannot be found in a whole night.
+    private func gaps(_ list: [(at: Double, length: Double)], total: Double) -> some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 12) {
+                ForEach(Array(list.enumerated()), id: \.offset) { n, gap in
+                    Button { start = max(0, min(gap.at - window / 2, total - window)) } label: {
+                        SmallKeyLabel { Text("Lücke bei \(time(gap.at)) · \(time(gap.length))") }
+                    }
+                    .buttonStyle(KeyStyle())
+                    .accessibilityLabel("Lücke \(n + 1) bei \(time(gap.at)), \(time(gap.length)) lang")
+                    .accessibilityIdentifier("gap\(n + 1)")
+                }
+            }
+            .padding(EdgeInsets(top: 0, leading: 20, bottom: 18, trailing: 20))
+        }
+        .scrollIndicators(.hidden)
+        .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+        .padding(.top, 16)
     }
 
     private func time(_ seconds: Double) -> String { Format.shared.short(sec: seconds) }

@@ -357,6 +357,9 @@ extension Date {
         return format(calendar.isDate(self, equalTo: .now, toGranularity: .year) ? "d.M. · HH:mm" : "d.M.yyyy · HH:mm")
     }
 
+    /** `07:52`, with the day if that was not today. */
+    var clockTime: String { Calendar.current.isDateInToday(self) ? format("HH:mm") : format("d.M. · HH:mm") }
+
     private func format(_ pattern: String) -> String {
         let f = DateFormatter()
         f.locale = Locale(identifier: "de_DE")

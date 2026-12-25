@@ -325,14 +325,92 @@ final class E2ETests: XCTestCase {
         Thread.sleep(forTimeInterval: 6)
         app.terminate()
 
+        // the next morning: the app says so by itself, not only in the list
         launch()
-        tab("Aufzeichnungen")
+        let alert = app.alerts["Aufzeichnung abgebrochen"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 10), "nothing tells that the recording was cut off")
+        shot("12-aborted")
+        alert.buttons["Ansehen"].tap()
+        values("recordedTrace", atLeast: 390)
+        app.buttons["back"].tap()
         let row = app.buttons["recording"]
         XCTAssertTrue(row.waitForExistence(timeout: 5))
-        XCTAssertTrue(row.label.contains("wiederhergestellt, Ende fehlt"), row.label)
+        XCTAssertTrue(row.label.contains("abgebrochen, gespeichert bis "), row.label)
         shot("12-list-recovered")
+
+        // said once, not at every start
+        app.terminate()
+        launch()
+        XCTAssertTrue(app.buttons["Aufzeichnung starten"].waitForExistence(timeout: 10))
+        XCTAssertFalse(alert.waitForExistence(timeout: 2))
+    }
+
+    /** The strap is gone for good before the stop: the recording must not just end with its last value. */
+    func testStrapGoneUntilStopStaysAsGap() {
+        launch("-reset", "-outage", "8-900")
+        app.buttons["Verstanden"].tap()
+        app.buttons["Aufzeichnung starten"].tap()
+        label("displayLeft", contains: "Aufzeichnung läuft")
+        see("Kein Signal vom Gurt", contains: true, timeout: 30)
+        Thread.sleep(forTimeInterval: 6)
+        stop()
+        let row = app.buttons["recording"]
+        XCTAssertTrue(row.label.contains("Lücken"), row.label)
+        row.tap()
+        let gap = app.buttons["gap1"]
+        XCTAssertTrue(gap.waitForExistence(timeout: 5), "the gap cannot be found in the recording")
+        XCTAssertTrue(gap.label.hasPrefix("Lücke 1 bei 0:0"), gap.label)
+        gap.tap()
+        shot("33-detail-gap-at-end")
+    }
+
+    /**
+     * The long run (card FA8767C8), only with NIGHT=1: ten hours through the real core and the replayed strap in virtual
+     * time, then opening, paging and exporting that recording. The times are printed for the report.
+     */
+    func testTenHourNight() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["NIGHT"] == "1", "long run, only on request")
+        launch("-reset", "-night", "10")
+        app.buttons["Verstanden"].tap()
+        tab("Aufzeichnungen")
+        var from = Date()
+        func took(_ what: String) {
+            print("NIGHT \(what): \(String(format: "%.1f", Date().timeIntervalSince(from))) s")
+            from = Date()
+        }
+        let row = app.buttons["recording"]
+        XCTAssertTrue(row.waitForExistence(timeout: 900), "the night was not written")
+        took("written (virtual time)")
+
+        app.terminate()
+        from = Date()
+        launch()
+        tab("Aufzeichnungen")
+        XCTAssertTrue(row.waitForExistence(timeout: 60))
+        took("app start until the list is there")
+        for part in ["10:00:", "Lücken", "Beispieldaten", "2 Marker"] {
+            XCTAssertTrue(row.label.contains(part), "\(part) missing in: \(row.label)")
+        }
+        shot("40-night-list")
+        from = Date()
         row.tap()
         values("recordedTrace", atLeast: 390)
+        took("open")
+        for _ in 1...5 { app.buttons["next"].tap() }
+        label("windowLabel", contains: "0:30 –")
+        took("page 5 times")
+        let gaps = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'gap'"))
+        XCTAssertEqual(gaps.count, 5, "every outage of the night is listed")
+        from = Date()
+        app.buttons["gap2"].tap()
+        XCTAssertFalse(app.staticTexts["windowLabel"].label.hasPrefix("0:30"))
+        took("jump to a gap")
+        shot("41-night-gap")
+        from = Date()
+        app.buttons["Exportieren"].tap()
+        see("✓ Exportiert", timeout: 600)
+        took("export")
+        shot("42-night-exported")
     }
 
     func testRunningRecordingIsLockedAndFailedExportLeavesNothing() {

@@ -31,7 +31,9 @@ August 2024, `documentation/KnownIssues.md`, iOS-Quelltext unter `sources/iOS/io
 
 - Bleibt der Gurt verbunden, schickt aber nichts mehr, merkt die App das nur, solange sie wach ist, also mit ausgeschaltetem
   Bildschirm unter Umständen erst beim Öffnen. Ein Abriss der Verbindung weckt sie dagegen immer.
-- Beendet iOS die App im Hintergrund (Speichermangel) oder wischt man sie weg, endet die Aufnahme; das Aufgezeichnete wird beim nächsten Start gerettet.
+- Beendet iOS die App im Hintergrund (Speichermangel) oder wischt man sie weg, endet die Aufnahme; das Aufgezeichnete wird beim nächsten Start
+  gerettet, und die App sagt einmal, bis wann gespeichert wurde. Von selbst weiter geht es nicht (keine Wiederherstellung durch iOS).
+- Bleibt der Gurt bis zum Stopp weg, steht diese Zeit als Lücke am Ende der Aufzeichnung.
 - Die Zeitlage kommt aus der Uhr des iPhones, nicht aus dem Zeitstempel im Paket. Weicht der Takt des H10 von 130 Hz ab, kann bei sehr
   langen Aufnahmen eine kurze Lücke angezeigt werden, die keine ist. An einer langen echten Aufnahme prüfen.
 - Die Karoo-App (Android) nutzt die neue Antwort-Auswertung und den Stopp-Befehl noch nicht.
