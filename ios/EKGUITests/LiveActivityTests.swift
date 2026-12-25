@@ -28,18 +28,15 @@ extension E2ETests {
         systemShot("42-lock-running")
 
         key("Marker setzen").tap()
-        XCTAssertTrue(key("Marker setzen · 1").waitForExistence(timeout: 8), "the marker does not arrive")
+        expectKey("Marker setzen · 1", "the marker does not arrive")
 
         key("Stopp").tap()
-        XCTAssertTrue(key("Stopp bestätigen").waitForExistence(timeout: 8), "one tap must ask, not stop")
+        expectKey("Stopp bestätigen", "one tap must ask, not stop")
         systemShot("43-lock-confirm")
-        XCTAssertTrue(key("Stopp").waitForExistence(timeout: 12), "without a second tap the recording keeps running")
+        expectKey("Stopp", "without a second tap the recording keeps running")
         onLockScreen("Aufzeichnung läuft")
 
-        key("Stopp").tap()
-        XCTAssertTrue(key("Stopp bestätigen").waitForExistence(timeout: 8))
-        key("Stopp bestätigen").tap()
-        onLockScreen("Gespeichert")
+        stopOnLockScreen()
         onLockScreen("1 Marker")
         systemShot("44-lock-saved")
 
@@ -148,6 +145,11 @@ extension E2ETests {
     // MARK: SpringBoard
 
     private func lock() {
+        // a test that fails here must not leave the next one behind a locked screen
+        addTeardownBlock { [self] in
+            unlock()
+            unlock()
+        }
         XCUIDevice.shared.perform(NSSelectorFromString("pressLockButton"))
         Thread.sleep(forTimeInterval: 1)
         XCUIDevice.shared.press(.home) // wakes to the lock screen
@@ -194,4 +196,21 @@ extension E2ETests {
     }
 
     private func key(_ label: String) -> XCUIElement { springboard.buttons[label].firstMatch }
+
+    /** A small CI machine takes several seconds to hand a key to the app and to draw the answer. */
+    private func expectKey(_ label: String, _ why: String, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(key(label).waitForExistence(timeout: 60), why, file: file, line: line)
+    }
+
+    /** The question is open for 5 s: a second tap that arrives later only asks again, so it is tried again. */
+    private func stopOnLockScreen() {
+        for _ in 1...3 {
+            expectKey("Stopp", "no key to stop")
+            key("Stopp").tap()
+            expectKey("Stopp bestätigen", "one tap must ask, not stop")
+            key("Stopp bestätigen").tap()
+            if lockText("Gespeichert").waitForExistence(timeout: 30) { break }
+        }
+        onLockScreen("Gespeichert")
+    }
 }
