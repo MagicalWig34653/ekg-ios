@@ -14,7 +14,7 @@ struct PaperMarker: Equatable {
  */
 struct LivePaper {
     static let rate = 130.0
-    /// Distance kept to the newest value: one packet (73) plus the timer's delay.
+    /// Distance kept to the newest value, in samples: one packet (73) plus the timer's delay.
     private static let lag = 110.0
     private static let keep = 1300
 
