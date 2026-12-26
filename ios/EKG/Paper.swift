@@ -297,6 +297,7 @@ struct StampLabel: View {
 
     var body: some View {
         Text(text).font(.paper(11, bold: true, relativeTo: .caption2)).tracking(0.6).foregroundStyle(Palette.error)
+            .lineLimit(text.split(separator: " ").count) // wraps between words only; a long word shrinks instead
             .padding(EdgeInsets(top: 2, leading: 5, bottom: 2, trailing: 5))
             .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Palette.error, lineWidth: 1.5))
             .rotationEffect(.degrees(-3))
