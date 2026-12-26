@@ -168,6 +168,28 @@ final class TransferTests: XCTestCase {
         }
     }
 
+    /// The page says "paired" from here on, also if the Karoo never sends its list.
+    func testPairedIsSaidBeforeAnythingIsFetched() async throws {
+        try karoo("add")
+        let seen = Seen()
+        _ = try await paired(Store(), seen: seen)
+        let paired = try XCTUnwrap(seen.states.firstIndex(of: .paired))
+        XCTAssertLessThan(paired, try XCTUnwrap(seen.states.firstIndex { if case .receiving = $0 { true } else { false } }))
+    }
+
+    /// The app may be ended while the Karoo is told: the pairing has to be gone here before that.
+    func testUnpairingIsDoneHereBeforeTheKarooIsAsked() async throws {
+        let store = Store()
+        let p = try await paired(store)
+        var pairing = try XCTUnwrap(store.load())
+        pairing.host = "10.255.255.1" // nobody answers there
+        store.save(pairing)
+        let unpairing = Task { try await p.unpair() }
+        try await Task.sleep(for: .milliseconds(500))
+        XCTAssertNil(store.load())
+        try await unpairing.value
+    }
+
     func testExpiredQrCode() async throws {
         let code = try KarooCode(karoo("pair 300"))
         try await Task.sleep(for: .milliseconds(1500))

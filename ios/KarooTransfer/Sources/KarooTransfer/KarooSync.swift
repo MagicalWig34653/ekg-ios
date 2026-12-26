@@ -18,6 +18,8 @@ public actor KarooSync {
         case receiving(Arriving)
         /// The paired Karoo has just answered, and everything from there is here.
         case upToDate
+        /// By QR code: the pairing is kept, the recordings follow.
+        case paired
         case failed(TransferError)
     }
 
@@ -245,24 +247,27 @@ public actor KarooSync {
         memory.lastArrival = nil
         memory.confirmed = [] // a new pairing on the Karoo knows nothing yet
         remember()
+        // said before anything is asked for: cancelling must not look as if nothing had happened
+        onState(.paired)
         // paired is paired, also if the first fetching breaks off
         do { try await fetchNew(link) } catch { try Task.checkCancellation() }
         return .paired
     }
 
-    /** Ends the pairing here in any case, and on the Karoo if it can be reached right now. */
+    /** Ends the pairing here first, then on the Karoo if it can be reached right now. */
     public func unpair() async throws {
         await stop()
-        if let pairing = store.load(),
-           let link = try? await KarooLink.open(.address(pairing.host, pairing.port), fingerprint: pairing.fingerprint, key: pairing.key, code: nil, name: name, patience: 3) {
-            try? await link.unpair()
-            link.close()
-        }
+        let pairing = store.load()
         try store.save(nil)
         KarooSync.parts(in: folder).forEach { try? FileManager.default.removeItem(at: $0) }
         memory.lastArrival = nil
         remember()
         onState(.idle)
+        if let pairing,
+           let link = try? await KarooLink.open(.address(pairing.host, pairing.port), fingerprint: pairing.fingerprint, key: pairing.key, code: nil, name: name, patience: 3) {
+            try? await link.unpair()
+            link.close()
+        }
     }
 
     // MARK: One file

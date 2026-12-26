@@ -85,3 +85,12 @@ Helles Gerätegehäuse mit erhabenen Tasten, schwarze Punktanzeige, laufendes Sc
 |---|---|---|
 | 26.12.2026 | Ein iPhone-Lauf darf 90 statt 60 Minuten dauern | der ganze Testlauf braucht auf einem guten Rechner 35 bis 40 Minuten; der dunkle Lauf von PR 7 wurde nach 60 Minuten abgebrochen |
 | 26.12.2026 | Die Übertragungstests auf dem Mac zählen beim vollen Lauf zum Urteil `test-scope` | sonst wäre ein Lauf grün, obwohl das Abholen vom Karoo rot ist |
+
+## Koppeln absichern
+
+| Datum | Entscheidung | Grund |
+|---|---|---|
+| 26.12.2026 | Ein QR-Code, der eine bestehende Kopplung ersetzen würde, fragt erst nach („Kopplung ersetzen?“) | ergänzt „neu koppeln ersetzt die alte“: niemand soll versehentlich den eigenen Karoo gegen einen fremden tauschen |
+| 26.12.2026 | Sobald gekoppelt ist, sagt das Blatt das, noch vor der ersten Aufzeichnung | „Abbrechen“ sah sonst so aus, als wäre nichts passiert |
+| 26.12.2026 | Kopplung aufheben wirkt zuerst auf dem iPhone, erst danach wird der Karoo benachrichtigt | auch wenn die App dabei beendet wird, ist die Kopplung weg |
+| 26.12.2026 | Bei offener Kamera sperrt sich der Bildschirm wie gewohnt | ein vergessenes iPhone soll nicht offen liegen bleiben |

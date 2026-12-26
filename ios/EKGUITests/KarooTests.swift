@@ -162,6 +162,29 @@ final class KarooTests: XCTestCase {
         XCTAssertFalse(try karoo.state().paired)
     }
 
+    /// A pairing QR code of a stranger must not take the place of the own Karoo without a word.
+    func testAnotherPairingAsksFirst() throws {
+        _ = try karoo("add")
+        launch("-reset")
+        open()
+        app.buttons["QR-Code scannen"].tap()
+        try hold(try karoo("pair"))
+        label("displayRight", "gekoppelt")
+        try karoo("leave")
+        try hold("")
+        app.buttons["QR-Code scannen"].tap()
+        try hold(try karoo("pair"))
+        XCTAssertTrue(app.alerts["Kopplung ersetzen?"].waitForExistence(timeout: 10))
+        shot("79-replace-pairing")
+        app.alerts.buttons["Abbrechen"].tap()
+        label("displayRight", "gekoppelt")
+        XCTAssertEqual(try karoo.state().paired, true)
+        app.buttons["QR-Code scannen"].tap()
+        XCTAssertTrue(app.alerts["Kopplung ersetzen?"].waitForExistence(timeout: 10))
+        app.alerts.buttons["Ersetzen"].tap()
+        label("displayRight", "gekoppelt", timeout: 30)
+    }
+
     func testOneRecordingAlsoAfterABreak() throws {
         _ = try karoo("add")
         let id = try karoo("add 400")

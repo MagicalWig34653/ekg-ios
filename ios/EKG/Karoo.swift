@@ -17,7 +17,7 @@ final class Karoo: ObservableObject {
     /// The sheet is open.
     @Published var showing = false { didSet { if !showing { cancel() } } }
     @Published private(set) var step = Step.overview {
-        didSet { UIApplication.shared.isIdleTimerDisabled = [.camera, .connecting, .receiving].contains(step) }
+        didSet { UIApplication.shared.isIdleTimerDisabled = [.connecting, .receiving].contains(step) }
     }
     /// On its way right now.
     @Published private(set) var arriving: KarooSync.Arriving?
@@ -61,6 +61,8 @@ final class Karoo: ObservableObject {
     private var begun = false
     private var unpairing = false
     private var code: KarooCode?
+    /// A QR code that would replace the pairing; it waits for the person's yes.
+    @Published private(set) var replacement: KarooCode?
     /// Counts the QR codes: one that was cancelled has nothing to say any more.
     private var round = 0
     private var fails = DebugOptions().karooFails
@@ -111,8 +113,8 @@ final class Karoo: ObservableObject {
                 begun = true
                 arriving = nil
             }
-            guard case let .receiving(a) = state, begun, !taking.isCancelled else { return }
-            arriving = a
+            guard begun, !taking.isCancelled else { return }
+            if case let .receiving(a) = state { arriving = a } else if state != .paired { return }
             guard step == .connecting else { return }
             step = .receiving
             Task { await refresh() } // paired is paired from here on
@@ -170,12 +172,20 @@ final class Karoo: ObservableObject {
 
     /** Whatever the camera reads; several times a second as long as it sees a QR code. */
     func read(_ text: String) {
-        guard step == .camera else { return }
+        guard step == .camera, replacement == nil else { return }
         do {
-            take(try KarooCode(text))
+            let code = try KarooCode(text)
+            if code.kind == .pairing && since != nil { replacement = code } else { take(code) }
         } catch {
             refused = error as? TransferError
         }
+    }
+
+    /** The answer to the question whether the new QR code may replace the pairing. */
+    func replace(_ yes: Bool) {
+        guard let next = replacement else { return }
+        replacement = nil
+        if yes { take(next) } else { step = .overview }
     }
 
     /** Once more with the same QR code, after making room. */
@@ -229,6 +239,7 @@ final class Karoo: ObservableObject {
 
     /** Back to the start of the sheet. Once paired, it goes on without the sheet. */
     func cancel() {
+        replacement = nil
         guard step != .overview else { return }
         if !(pairs && step == .receiving) { giveUp() }
         step = .overview

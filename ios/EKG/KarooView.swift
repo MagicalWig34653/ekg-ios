@@ -30,6 +30,10 @@ struct KarooView: View {
             Button("Kopplung aufheben", role: .destructive) { karoo.unpair() }
             Button("Abbrechen", role: .cancel) {}
         } message: { Text("Neue Aufzeichnungen kommen dann nicht mehr von selbst vom Karoo. Was schon hier ist, bleibt.") }
+        .alert("Kopplung ersetzen?", isPresented: Binding(get: { karoo.replacement != nil }, set: { _ in })) {
+            Button("Ersetzen", role: .destructive) { karoo.replace(true) }
+            Button("Abbrechen", role: .cancel) { karoo.replace(false) }
+        } message: { Text("Dieser QR-Code koppelt neu. Der bisher gekoppelte Karoo wird dabei ersetzt. Nimm nur den QR-Code von deinem eigenen Karoo.") }
         .onChange(of: phase) { _, next in
             // allowed in the meantime: late in the question of iOS, or in the settings
             if next == .active, case .failed(.localNetworkForbidden, _) = karoo.step { karoo.again() }
