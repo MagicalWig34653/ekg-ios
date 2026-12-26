@@ -54,3 +54,12 @@ Helles Gerätegehäuse mit erhabenen Tasten, schwarze Punktanzeige, laufendes Sc
 | 24.12.2026 | „Beenden/Gespeichert“ ist das zweite Tippen auf „Stopp“; „Fertig“ ist eine gewöhnliche Taste | dann steht „gespeichert“ in der Anzeige |
 | 24.12.2026 | Jedes Ereignis einmal: Gurt weg erst nach 1 s, schlechter Kontakt erst wieder nach gutem, Speicherwarnung je Art einmal. Beispieldaten melden keinen Gurt, außer nach ihrem Aussetzer; das Freigeben des Gurts im Hintergrund ist kein Verlust | keine Dauer-Warnung, und ohne Gurt wird keiner behauptet |
 | 24.12.2026 | Streifen (Liste, Gurtwahl) und die Tab-Leiste bleiben ohne Haptik | nur die erhabenen Tasten haben einen Tastenhub |
+
+## Lücken lesbar (Abnahme zur Nacht)
+
+| Datum | Entscheidung | Grund |
+|---|---|---|
+| 26.12.2026 | Nach einem Abbruch nennen Meldung und Liste auch die Lücken davor; „alles gespeichert“ steht nur ohne Lücken da | die Meldung behauptete sonst Vollständigkeit, obwohl Stunden fehlen konnten |
+| 26.12.2026 | Lücken- und Marker-Tasten nennen die Uhrzeit, unter „x – y von z“ steht die Uhrzeit des Ausschnitts | die Zeit seit Start wurde nachts als Uhrzeit gelesen |
+| 26.12.2026 | Lücken-Tasten untereinander mit Anzahl und Summe; ab vier kurzen Lücken (unter 10 s) sind diese eingeklappt | bei vielen Lücken waren die langen nicht zu finden |
+

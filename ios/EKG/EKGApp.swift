@@ -1,3 +1,4 @@
+import EkgCore
 import SwiftUI
 
 @main
@@ -52,8 +53,11 @@ struct RootView: View {
                 }
                 Button("Schließen", role: .cancel) { model.acknowledgeAbort() }
             } message: { item in
-                Text("Die App wurde während der Aufzeichnung beendet. Gespeichert ist alles vom \(item.date.full) "
-                     + "bis \(item.end.clockTime). Danach wurde nichts mehr aufgezeichnet.")
+                let saved = item.gapSeconds > 0
+                    ? "Die Aufzeichnung reicht vom \(item.date.full) bis \(item.end.clockTime), darin fehlen zusammen "
+                        + "\(Format.shared.short(sec: item.gapSeconds))."
+                    : "Gespeichert ist alles vom \(item.date.full) bis \(item.end.clockTime)."
+                Text("Die App wurde während der Aufzeichnung beendet. \(saved) Danach wurde nichts mehr aufgezeichnet.")
             }
         }
     }

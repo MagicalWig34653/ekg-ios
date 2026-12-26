@@ -8,13 +8,15 @@ import Foundation
  */
 enum DebugNight {
     /** The finished files are moved into `dir`: a half written night must not show up in the list. */
-    static func write(into dir: URL, hours: Int) {
+    /// `stalls`: that many 2 s interruptions on top, one every 90 s from the start.
+    static func write(into dir: URL, hours: Int, stalls: Int = 0) {
         let fm = FileManager.default
         let work = fm.temporaryDirectory.appendingPathComponent("night", isDirectory: true)
         try? fm.removeItem(at: work)
         try? fm.createDirectory(at: work, withIntermediateDirectories: true)
         var now = Int64(Date().timeIntervalSince1970 * 1000) - Int64(hours) * 3_600_000 - 60_000
-        let outages = [(4_320, 4_360), (11_100, 11_460), (20_400, 21_900), (27_000, 27_008), (33_600, 100_000)]
+        let short = (0..<stalls).map { (($0 + 1) * 90, ($0 + 1) * 90 + 2) }
+        let outages = short + [(4_320, 4_360), (11_100, 11_460), (20_400, 21_900), (27_000, 27_008), (33_600, 100_000)]
         let replay = ReplayH10(source: NightSignal(),
                                outagesMs: outages.map { KotlinLongRange(start: Int64($0.0) * 1000, endInclusive: Int64($0.1) * 1000) })
         let engine = EkgEngine(

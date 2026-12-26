@@ -112,7 +112,11 @@ struct Status {
         if active { text = "● läuft gerade" }
         else if s.state == .unreadable { text = "⚠ Datei nicht lesbar" }
         else if s.state == .damaged { text = "⚠ beschädigt · \(export)" }
-        else if s.state == .recovered { text = "⚠ abgebrochen, gespeichert bis \(s.end.clockTime)\n\(export)" }
+        // an aborted recording can have gaps before the abort: both are said
+        else if s.state == .recovered {
+            let missing = s.gapSeconds > 0 ? "Lücken \(Format.shared.short(sec: s.gapSeconds)) · " : ""
+            text = "⚠ abgebrochen, gespeichert bis \(s.end.clockTime)\n\(missing)\(export)"
+        }
         else if s.gapSeconds > 0 { text = "⚠ Lücken \(Format.shared.short(sec: s.gapSeconds)) · \(export)" }
         else { text = s.exported ? "✓ exportiert" : export }
     }

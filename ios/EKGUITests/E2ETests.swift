@@ -348,6 +348,68 @@ final class E2ETests: XCTestCase {
         XCTAssertFalse(alert.waitForExistence(timeout: 2))
     }
 
+    /** A gap and only later the end by iOS: neither the notice nor the list may claim that everything was saved. */
+    func testKilledAfterAGapShowsTheGap() {
+        launch("-reset", "-outage", "5-12")
+        app.buttons["Verstanden"].tap()
+        app.buttons["Aufzeichnung starten"].tap()
+        see("Kein Signal vom Gurt", contains: true, timeout: 40)
+        label("displayRight", contains: "Kontakt gut", timeout: 60)
+        Thread.sleep(forTimeInterval: 6)
+        app.terminate()
+
+        launch("-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL")
+        let alert = app.alerts["Aufzeichnung abgebrochen"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 10))
+        shot("43-aborted-gaps-large")
+        app.terminate() // not answered, so the next start asks again
+
+        launch()
+        XCTAssertTrue(alert.waitForExistence(timeout: 10))
+        let missing = alert.staticTexts.matching(NSPredicate(format: "label CONTAINS 'fehlen zusammen 0:'")).firstMatch
+        XCTAssertTrue(missing.exists, "the notice hides the gap")
+        shot("44-aborted-gaps")
+        alert.buttons["Ansehen"].tap()
+        label("status", contains: "Lücken 0:")
+        app.buttons["back"].tap()
+        let row = app.buttons["recording"]
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        XCTAssertTrue(row.label.contains("abgebrochen, gespeichert bis "), row.label)
+        XCTAssertTrue(row.label.contains("Lücken 0:"), row.label)
+        shot("45-list-recovered-gaps")
+    }
+
+    /** Many short stalls and one long outage: the long one must be found at once, the short ones are counted. */
+    func testManyGapsKeepTheLongOnesFindable() {
+        launch("-reset", "-night", "2", "-stalls", "42")
+        app.buttons["Verstanden"].tap()
+        tab("Aufzeichnungen")
+        let row = app.buttons["recording"]
+        XCTAssertTrue(row.waitForExistence(timeout: 600), "the recording was not written")
+        row.tap()
+        label("displaySummary", contains: "43 Lücken")
+        let gaps = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'gap'"))
+        XCTAssertEqual(gaps.count, 1, "only the long gap has its own key at first")
+        XCTAssertTrue(gaps.firstMatch.label.range(of: " um \\d\\d:\\d\\d Uhr", options: .regularExpression) != nil, gaps.firstMatch.label)
+        app.swipeUp()
+        XCTAssertTrue(gaps.firstMatch.isHittable, "the long gap is covered")
+        shot("46-many-gaps")
+        gaps.firstMatch.tap()
+        see("Uhrzeit ", contains: true)
+        app.buttons["shortGaps"].tap()
+        XCTAssertEqual(gaps.count, 43)
+        shot("47-many-gaps-all")
+
+        app.terminate()
+        launch("-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL")
+        tab("Aufzeichnungen")
+        row.tap()
+        values("recordedTrace", atLeast: 390)
+        app.swipeUp()
+        app.swipeUp()
+        shot("48-many-gaps-large")
+    }
+
     /** The strap is gone for good before the stop: the recording must not just end with its last value. */
     func testStrapGoneUntilStopStaysAsGap() {
         launch("-reset", "-outage", "8-900")
@@ -362,9 +424,9 @@ final class E2ETests: XCTestCase {
         row.tap()
         let gap = app.buttons["gap1"]
         XCTAssertTrue(gap.waitForExistence(timeout: 5), "the gap cannot be found in the recording")
-        XCTAssertTrue(gap.label.hasPrefix("Lücke 1 bei 0:0"), gap.label)
-        gap.tap()
+        XCTAssertTrue(gap.label.range(of: "^Lücke 1 um \\d\\d:\\d\\d Uhr", options: .regularExpression) != nil, gap.label)
         app.swipeUp() // the gap keys above the export key
+        gap.tap()
         shot("33-detail-gap-at-end")
     }
 

@@ -148,9 +148,9 @@ final class AppModel: ObservableObject {
         tick()
         #if DEBUG
         if debug.nightHours > 0 { // only now: the engine above would have "recovered" a half written night
-            let dir = recordingsDir, hours = debug.nightHours
+            let dir = recordingsDir, hours = debug.nightHours, stalls = debug.nightStalls
             Task {
-                await Task.detached { DebugNight.write(into: dir, hours: hours) }.value
+                await Task.detached { DebugNight.write(into: dir, hours: hours, stalls: stalls) }.value
                 refreshList()
             }
         }

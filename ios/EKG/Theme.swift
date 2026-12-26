@@ -357,6 +357,10 @@ extension Date {
         return format(calendar.isDate(self, equalTo: .now, toGranularity: .year) ? "d.M. · HH:mm" : "d.M.yyyy · HH:mm")
     }
 
+    /// `00:45` and `00:45:02`, for places inside one recording.
+    var hourMinute: String { format("HH:mm") }
+    var hourMinuteSecond: String { format("HH:mm:ss") }
+
     /** `07:52`, with the day if that was not today. */
     var clockTime: String { Calendar.current.isDateInToday(self) ? format("HH:mm") : format("d.M. · HH:mm") }
 
