@@ -593,9 +593,14 @@ final class E2ETests: XCTestCase {
 
     /** Tap Stopp twice, then "Fertig": the list opens with the new strip. */
     func stop() {
-        app.buttons["Stopp"].tap()
-        app.buttons["Stopp bestätigen"].tap()
-        app.buttons["Fertig"].tap()
+        // the question is open for 5 s, and a busy CI simulator has taken longer than that for the second tap: ask again
+        let done = app.buttons["Fertig"]
+        for _ in 1...3 where !done.exists {
+            if app.buttons["Stopp"].exists { app.buttons["Stopp"].tap() }
+            if app.buttons["Stopp bestätigen"].exists { app.buttons["Stopp bestätigen"].tap() }
+            _ = done.waitForExistence(timeout: 5)
+        }
+        done.tap()
         XCTAssertTrue(app.buttons["recording"].firstMatch.waitForExistence(timeout: 5))
     }
 

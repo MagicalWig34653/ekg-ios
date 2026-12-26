@@ -276,7 +276,10 @@ extension E2ETests {
 
     /** A busy CI simulator has taken almost 3 minutes to hand a key to the running app. */
     private func expectKey(_ label: String, _ why: String, file: StaticString = #filePath, line: UInt = #line) {
-        XCTAssertTrue(key(label).waitForExistence(timeout: 240), why, file: file, line: line)
+        if !key(label).waitForExistence(timeout: 240) {
+            systemShot("99-key-missing") // what the display shows instead
+            XCTFail(why, file: file, line: line)
+        }
     }
 
     /**
