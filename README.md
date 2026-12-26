@@ -39,7 +39,7 @@ Die Bilder der Abläufe liegen danach in `ios/build/shots/`. Auf GitHub richtet 
 | Klein | eine einzelne Ansicht oder Hilfe der App | ihre Tests, nur hell |
 | Voll | alles andere, nachts und auf Wunsch (Label `full-tests`) | Kern-Tests und alle Abläufe, hell und dunkel |
 
-Am Ende steht immer der Job `test-scope (docs|small|full)`. Ein Release braucht einen grünen vollen Lauf.
+Am Ende steht immer der Job `test-scope (docs|small|full)`. Ein Release braucht einen grünen vollen Lauf. Die Auswahl selbst prüft `tools/test_level_test.py`.
 
 Nur die Bilder der wichtigsten Ansichten, hell und dunkel, ohne Simulator auf dem eigenen Mac:
 
