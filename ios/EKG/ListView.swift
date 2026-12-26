@@ -62,10 +62,19 @@ private struct RecordingStrip: View {
         let status = Status(item, active: item.id == model.activeId)
         PaperStrip {
             Ends {
-                Text(item.id == model.justFinished ? "Gerade eben" : item.date.short).font(.paper(16, bold: true, relativeTo: .callout))
-                if let stamp = item.stamp { StampLabel(text: stamp) }
+                // with large type or a date with the year the stamp goes below the date instead of being cut off
+                let date = Text(item.id == model.justFinished ? "Gerade eben" : item.date.short)
+                    .font(.paper(16, bold: true, relativeTo: .callout))
+                if let stamp = item.stamp {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .firstTextBaseline) { date; StampLabel(text: stamp) }
+                        VStack(alignment: .leading, spacing: 6) { date; StampLabel(text: stamp) }
+                    }
+                } else {
+                    date
+                }
             } trailing: {
-                Text(status.duration).font(.paper(14))
+                Text(status.duration).font(.paper(14)).layoutPriority(1)
             }
             .lineLimit(1).minimumScaleFactor(0.7)
             .padding(EdgeInsets(top: 10, leading: 14, bottom: 3, trailing: 24))
