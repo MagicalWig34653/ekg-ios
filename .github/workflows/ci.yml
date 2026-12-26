@@ -85,6 +85,13 @@ jobs:
           path: ~/.konan
           key: konan-${{ runner.os }}-${{ hashFiles('build.gradle.kts') }}
       - uses: gradle/actions/setup-gradle@v4
+      # the built core only changes with the submodule: without this every app change compiles it again
+      - uses: actions/cache@v4
+        with:
+          path: |
+            .gradle
+            karoo/core/build
+          key: core-ios-${{ runner.os }}-${{ hashFiles('build.gradle.kts', 'settings.gradle.kts', 'karoo/core/src/**', 'karoo/core/build.gradle.kts') }}
       - run: command -v xcodegen || brew install xcodegen
       - run: |
           # shellcheck disable=SC2086 # one argument per selected test
@@ -118,6 +125,13 @@ jobs:
           path: ~/.konan
           key: konan-${{ runner.os }}-${{ hashFiles('build.gradle.kts') }}
       - uses: gradle/actions/setup-gradle@v4
+      # the built core only changes with the submodule: without this every app change compiles it again
+      - uses: actions/cache@v4
+        with:
+          path: |
+            .gradle
+            karoo/core/build
+          key: core-ios-${{ runner.os }}-${{ hashFiles('build.gradle.kts', 'settings.gradle.kts', 'karoo/core/src/**', 'karoo/core/build.gradle.kts') }}
       - run: command -v xcodegen || brew install xcodegen
       # the flows that pass through the main views; the full set runs in full level runs
       - run: >
