@@ -15,7 +15,7 @@ enum StrapChoice: Equatable {
         }
     }
 
-    var isExample: Bool { if case .h10 = self { return false } else { return true } }
+    var isExample: Bool { Origin.companion.of(strap: name) == .sample }
 }
 
 /**
@@ -110,6 +110,7 @@ final class AppModel: ObservableObject {
         values.isExcludedFromBackup = true
         try? dir.setResourceValues(values)
         recordingsDir = dir
+        if !debug.strapNotes.isEmpty { debug.rewriteStrapNotes(in: dir) }
         if let path = debug.hapticLog { Haptics.record(into: path) }
         if debug.brokenFile { try? Data("broken".utf8).write(to: dir.appendingPathComponent("20261220-083000.journal")) }
 
@@ -393,7 +394,12 @@ extension JournalContents {
 }
 
 extension RecordingSummary {
-    /** Not from a strap: marked as such wherever its trace is shown. */
-    var isExample: Bool { strap?.hasPrefix("Beispieldaten") == true }
+    /** Stamp next to a recording that is not certainly from a strap; a real one has none. The core decides which. */
+    var stamp: String? {
+        if origin == .real { return nil }
+        return origin == .sample ? "BEISPIELDATEN" : "HERKUNFT UNBEKANNT"
+    }
+    /** Where the values came from, in words. */
+    var source: String { origin == .unknown ? "Herkunft unbekannt" : strap ?? "" }
     var date: Date { Date(timeIntervalSince1970: Double(startEpochMs) / 1000) }
 }

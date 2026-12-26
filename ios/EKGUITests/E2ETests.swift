@@ -418,6 +418,51 @@ final class E2ETests: XCTestCase {
         shot("23-research-ecg")
     }
 
+    // MARK: Real, sample or unknown
+
+    /** The same word in list, recording and file name; without the note nobody knows, and the app says just that. */
+    func testRealSampleAndUnknownAreToldApartEverywhere() {
+        launch("-reset")
+        app.buttons["Verstanden"].tap()
+        for n in 1...3 {
+            tab("Aufnahme")
+            label("displayRight", contains: "Kontakt gut", timeout: 30)
+            app.buttons["Aufzeichnung starten"].tap()
+            label("displayLeft", contains: "Aufzeichnung läuft")
+            Thread.sleep(forTimeInterval: 7)
+            stop()
+            XCTAssertTrue(app.buttons.matching(identifier: "recording").element(boundBy: n - 1).waitForExistence(timeout: 5))
+        }
+        app.terminate()
+        // oldest first: as from a real strap, note missing, untouched sample recording
+        launch("-strapNotes", "Polar H10,-,keep")
+        tab("Aufzeichnungen")
+        let rows = app.buttons.matching(identifier: "recording")
+        XCTAssertTrue(rows.element(boundBy: 2).waitForExistence(timeout: 5))
+        let (sample, unknown, real) = (rows.element(boundBy: 0), rows.element(boundBy: 1), rows.element(boundBy: 2))
+        XCTAssertTrue(sample.label.contains("Beispieldaten"), sample.label)
+        XCTAssertTrue(unknown.label.contains("Herkunft unbekannt"), unknown.label)
+        XCTAssertFalse(unknown.label.contains("Beispiel") || unknown.label.contains("Polar"), unknown.label)
+        XCTAssertTrue(real.label.contains("Polar H10"), real.label)
+        XCTAssertFalse(real.label.contains("Beispiel") || real.label.contains("unbekannt"), real.label)
+        Thread.sleep(forTimeInterval: 2) // the previews are read in the background
+        shot("37-list-origins")
+
+        for (row, source, suffix, name) in [(unknown, "Herkunft unbekannt", "_Unbekannt", "38-detail-unknown"),
+                                            (real, "Polar H10", "_H10", "39-detail-real")] {
+            row.tap()
+            values("recordedTrace", atLeast: 390)
+            label("displayRight", contains: source)
+            shot(name)
+            app.buttons["Exportieren"].tap()
+            see("✓ Exportiert", timeout: 30)
+            let file = suffix + "\u{200B}.edf"
+            XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label ENDSWITH %@", file)).firstMatch.exists,
+                          "\(suffix) missing")
+            app.buttons["back"].tap()
+        }
+    }
+
     // MARK: Less common states
 
     func testBadContactLowStorageAndUnreadableFile() {
@@ -566,8 +611,9 @@ final class E2ETests: XCTestCase {
                        file: StaticString = #filePath, line: UInt = #line) {
         let el = app.staticTexts[id].firstMatch
         let wait = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND label CONTAINS %@", contains), object: el)
-        XCTAssertEqual(XCTWaiter().wait(for: [wait], timeout: timeout), .completed,
-                       "\(id) does not show \"\(contains)\": \(el.exists ? el.label : "missing")", file: file, line: line)
+        // on a slow machine the waiter can time out although the text is there by then: look once more
+        let shown = XCTWaiter().wait(for: [wait], timeout: timeout) == .completed || (el.exists && el.label.contains(contains))
+        XCTAssertTrue(shown, "\(id) does not show \"\(contains)\": \(el.exists ? el.label : "missing")", file: file, line: line)
     }
 
     /** The trace [id] reports how many values it draws. */
