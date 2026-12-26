@@ -41,6 +41,7 @@ Helles Gerätegehäuse mit erhabenen Tasten, schwarze Punktanzeige, laufendes Sc
 | 24.12.2026 | Bei Beschwerden „aufhören und zum Arzt“ statt „Fahrt abbrechen“ | das iPhone zeichnet nicht nur beim Radfahren auf |
 | 24.12.2026 | Ein Testlauf ist entweder hell oder dunkel (Startargument `-look`), zwei getrennte Jobs auf GitHub | die ganzen Abläufe laufen wirklich in beiden Ansichten, und beide Jobs gleichzeitig |
 | 24.12.2026 | App-Icon „Punktmatrix“ in drei Fassungen (Standard, dunkel, getönt). In der App liegen die von Lino gewählten Vorlagen mit mehr Rand unverändert; `ios/icon.swift` zeichnet sie nach. `tools/ios-e2e.sh` prüft am gebauten Paket, dass alle drei darin sind | Linos Wahl; ersetzt das blaue Übergangsbild |
+| 25.12.2026 | Ein Marker, der nicht gespeichert werden konnte, wird unter dem Papier genannt („Marker nicht gespeichert“, mit dem, was zu tun ist), bis ein Marker wieder gespeichert ist; er ersetzt so lange die Speicherwarnung und ist als Fehler-Haptik zu spüren | Abnahme Karte 5924F02E: die Warnung „Werte bleiben im Arbeitsspeicher“ klang, als sei auch der Marker sicher |
 
 ## Haptik (ab Build 4)
 

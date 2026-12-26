@@ -51,6 +51,9 @@ struct HapticWatch {
         warnedContact = false
     }
 
+    /// A failed write has been signalled already: the warning that goes with it is not a second event.
+    mutating func failureShown() { storage = "failing" }
+
     /**
      * `up`: the strap is linked and delivers. `realStrap`: false for sample data, which only report a strap after they
      * have shown an outage. `storage`: kind of the storage warning on screen, nil without one. `now` in seconds.
