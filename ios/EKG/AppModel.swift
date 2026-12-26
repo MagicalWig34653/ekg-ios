@@ -15,7 +15,7 @@ enum StrapChoice: Equatable {
         }
     }
 
-    var isExample: Bool { if case .h10 = self { return false } else { return true } }
+    var isExample: Bool { Origin.companion.of(strap: name) == .sample }
 }
 
 /**
@@ -44,7 +44,6 @@ final class AppModel: ObservableObject {
     @Published private(set) var justFinished: String?
     /// The strip of [justFinished] has already fallen into the tray.
     var dropped = false
-    @Published private(set) var markerCount = 0
     @Published var error: String? { didSet { if error != nil { Haptics.app.signal(.failure) } } }
 
     let live = LiveValues()
@@ -92,7 +91,7 @@ final class AppModel: ObservableObject {
     var clock: String {
         switch stage {
         case .ready: return Format.shared.duration(sec: 0)
-        case .stopped: return field?.headline.split(separator: " ").first.map(String.init) ?? "" // "0:00:12 gespeichert"
+        case .stopped: return field?.savedDurationSec.map { Format.shared.duration(sec: $0.doubleValue) } ?? ""
         default: return Format.shared.duration(sec: Double(AppModel.now() - startedAt) / 1000)
         }
     }
@@ -112,6 +111,7 @@ final class AppModel: ObservableObject {
         values.isExcludedFromBackup = true
         try? dir.setResourceValues(values)
         recordingsDir = dir
+        if !debug.strapNotes.isEmpty { debug.rewriteStrapNotes(in: dir) }
         if let path = debug.hapticLog { Haptics.record(into: path) }
         if debug.brokenFile { try? Data("broken".utf8).write(to: dir.appendingPathComponent("20261220-083000.journal")) }
 
@@ -210,7 +210,7 @@ final class AppModel: ObservableObject {
             up: engine.linked() && state != ContactState.none,
             realStrap: !choice.isExample,
             contact: state == ContactState.good ? .good : state == ContactState.poor ? .poor : .other,
-            storage: f.storageWarning.map { $0.hasPrefix("Speichern") ? "failing" : "low" },
+            storage: f.storageWarningKind.map { $0 == .writeFailed ? "failing" : "low" },
             at: Double(AppModel.now()) / 1000
         ).forEach(Haptics.app.signal)
     }
@@ -269,7 +269,6 @@ final class AppModel: ObservableObject {
             try engine.startManual()
             Haptics.app.signal(.recordingStarted)
             startedAt = AppModel.now()
-            markerCount = 0
             justFinished = nil
             newPaper()
         } catch {
@@ -311,8 +310,7 @@ final class AppModel: ObservableObject {
     func marker() {
         if engine.marker(source: .fieldTap) {
             Haptics.app.signal(.marker)
-            markerCount += 1
-            paper.mark(markerCount)
+            paper.mark(Int(engine.field().markerCount))
         }
         tick()
     }
@@ -371,7 +369,8 @@ final class AppModel: ObservableObject {
         let result: Result<[URL], Error> = await Task.detached {
             if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
             do {
-                let r = try Exporter.shared.export(journal: source, outDir: out, baseName: name)
+                let r = try Exporter.shared.export(journal: source, outDir: out, baseName: name,
+                                                   device: "iPhone-EKG", tapLabel: "Marker-Taste")
                 return .success([r.edf, r.csv, r.events, r.checksums].map { URL(fileURLWithPath: $0.path) })
             } catch {
                 return .failure(error)
@@ -406,7 +405,12 @@ extension JournalContents {
 }
 
 extension RecordingSummary {
-    /** Not from a strap: marked as such wherever its trace is shown. */
-    var isExample: Bool { strap?.hasPrefix("Beispieldaten") == true }
+    /** Stamp next to a recording that is not certainly from a strap; a real one has none. The core decides which. */
+    var stamp: String? {
+        if origin == .real { return nil }
+        return origin == .sample ? "BEISPIELDATEN" : "HERKUNFT UNBEKANNT"
+    }
+    /** Where the values came from, in words. */
+    var source: String { origin == .unknown ? "Herkunft unbekannt" : strap ?? "" }
     var date: Date { Date(timeIntervalSince1970: Double(startEpochMs) / 1000) }
 }

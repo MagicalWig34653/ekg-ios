@@ -45,7 +45,23 @@ tools/transfer-test.sh                                     # Übertragen gegen d
 tools/cross-e2e.sh ../ekg-karoo                            # beide Apps zusammen: Karoo im Emulator, iPhone im Simulator
 ```
 
-Die Bilder der Abläufe liegen danach in `ios/build/shots/`. Dieselben Tests laufen bei jedem Pull Request auf GitHub.
+Die Bilder der Abläufe liegen danach in `ios/build/shots/`. Auf GitHub richtet sich der Umfang nach den geänderten Dateien (`tools/test_level.py`):
+
+| Stufe | Wann | Was läuft |
+|---|---|---|
+| Doku | nur `docs/` und `*.md` | Links und Geheimnisse |
+| Klein | eine einzelne Ansicht oder Hilfe der App | ihre Tests, nur hell |
+| Voll | alles andere, nachts und auf Wunsch (Label `full-tests`) | Kern-Tests und alle Abläufe, hell und dunkel |
+
+Am Ende steht immer der Job `test-scope (docs|small|full)`. Ein Release braucht einen grünen vollen Lauf.
+
+Nur die Bilder der wichtigsten Ansichten, hell und dunkel, ohne Simulator auf dem eigenen Mac:
+
+```
+gh workflow run ci.yml                       # Job „Review pictures“, --ref <Zweig> für einen anderen Stand
+gh run list -w ci.yml -e workflow_dispatch   # Nummer des Laufs
+gh run download <Nummer> -D bilder           # review-pictures-light und -dark, 3 Tage lang
+```
 
 Für ein echtes iPhone oder TestFlight kommt das eigene Team in `ios/Signing.xcconfig` (nicht eingecheckt):
 

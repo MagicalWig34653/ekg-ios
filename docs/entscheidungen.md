@@ -11,6 +11,14 @@ Entscheidungen zu Dateiformat, Ablauf und Kern stehen in `karoo/docs/entscheidun
 | 23.12.2026 | H10-Protokoll (Antwort auf den Start, Stopp-Befehl, Fristen) im Kern, in Swift nur CoreBluetooth | keine zweite Fassung in Swift; Android bekommt es mit |
 | 23.12.2026 | Neu verbinden: iOS hält den Verbindungsversuch ohne Zeitlimit offen, die App bricht ihn nie ab | mit ausgeschaltetem Bildschirm schläft die App, nur ein offener Versuch weckt sie wieder |
 | 23.12.2026 | Ohne laufende Aufzeichnung gibt die App den Gurt im Hintergrund frei (EKG stoppen, trennen) und verbindet beim Öffnen neu | sonst bleibt der H10 an, bis die Batterie leer ist (Polar, Known Issues) |
+| 24.12.2026 | Review-Bilder: ein von Hand gestarteter CI-Lauf (`workflow_dispatch`) macht nur den Job `pictures` (zwei Abläufe, hell und dunkel, Artefakt 3 Tage) statt der langen iPhone-Tests; die Kern-Tests laufen mit. Das Ereignis gehört zur Nebenläufigkeitsgruppe | Bilder ohne Simulator am Mac, nach dem Muster von todo-apple; ein Lauf von Hand darf den Lauf zum Push nicht abbrechen |
+| 25.12.2026 | Die App liest nie eine Zahl oder Art aus einem Anzeigetext des Kerns: Dauer, Restzeiten, Sekunden seit dem Sichern, Lückenzahl und Art der Speicherwarnung kommen getypt aus `Field`. Ganze Sätze des Kerns zeigt sie weiter unverändert an | ein geänderter Satz im Karoo-Repo hätte auf dem iPhone still Falsches gezeigt (Karte 0DB312F9) |
+| 25.12.2026 | Der Kern für das iPhone ist die Linie `brain/testflight-c0be3723` in ekg-karoo, nicht `main` (dort ist `core` umgebaut und hat keine iOS-Ziele) | Änderungen am Kern fürs iPhone setzen auf dieser Linie auf |
+
+| 26.12.2026 | CI in drei Stufen (`tools/test_level.py`, Sammel-Job `test-scope (…)`), nachts `nightly.yml`. „Klein“ sind nur `ListView`, `RecordView`, `StrapView`, `LivePaper`, `Haptics`, `SystemHaptics` und ihre zwei Testdateien; alles andere ist voll, auch `DetailView` (Löschen), `AppModel`, `Bluetooth` (Rechte), `Paper` und `Theme` (gemeinsam genutzt) | Linos Regel vom 25.12. (Karte DCDF05FC): Kleinkram nicht eine Stunde testen, im Zweifel voll |
+| 26.12.2026 | Ein Lauf von Hand macht weiter die Review-Bilder; der volle Lauf von Hand ist `what=full` (so startet ihn auch `nightly.yml`) | ergänzt den Eintrag vom 24.12. |
+| 26.12.2026 | `tools/ios-e2e.sh` startet den Simulator, während gebaut wird, und testet erst, wenn er fertig ist | der Start allein dauerte bei GitHub rund 2,5 Minuten; „Klein“ soll höchstens 10 dauern |
+| 26.12.2026 | Die App baut keine Images, darum gibt es kein `:latest` zu schützen; ein TestFlight-Build kommt nur von einem Commit mit grünem `test-scope (full)` | Release-Regel aus dem Testumfang |
 
 ## Oberfläche „Fusion“ (ab Build 2)
 
@@ -70,3 +78,10 @@ Helles Gerätegehäuse mit erhabenen Tasten, schwarze Punktanzeige, laufendes Sc
 | 24.12.2026 | Kommt die App aus den Einstellungen oder der Netzwerk-Frage von iOS zurück, versucht sie denselben QR-Code noch einmal | iOS sagt nicht, wann die Frage beantwortet ist; sonst bliebe „Netzwerk gesperrt“ stehen, obwohl es erlaubt wurde |
 | 24.12.2026 | Die Kamera zeigt, wo das Objektiv in der Nähe unscharf ist, zweifach vergrößert | der QR-Code am Karoo ist nur 3 cm breit; so hält man das iPhone von selbst weiter weg |
 | 24.12.2026 | Im Simulator steht der Text des QR-Codes in einer Datei (`-cameraFile`, nur im Debug-Build) | er hat keine Kamera; alles hinter der Kamera läuft im Test wie auf dem Gerät |
+
+## Prüfung bei GitHub
+
+| Datum | Entscheidung | Grund |
+|---|---|---|
+| 26.12.2026 | Ein iPhone-Lauf darf 90 statt 60 Minuten dauern | der ganze Testlauf braucht auf einem guten Rechner 35 bis 40 Minuten; der dunkle Lauf von PR 7 wurde nach 60 Minuten abgebrochen |
+| 26.12.2026 | Die Übertragungstests auf dem Mac zählen beim vollen Lauf zum Urteil `test-scope` | sonst wäre ein Lauf grün, obwohl das Abholen vom Karoo rot ist |

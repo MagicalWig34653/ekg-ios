@@ -82,6 +82,7 @@ private struct RecordingStrip: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var karoo: Karoo
     @Environment(\.accessibilityReduceMotion) private var calm
+    @Environment(\.dynamicTypeSize) private var type
     @State private var preview: PaperContent?
     @State private var falling = false
 
@@ -92,12 +93,23 @@ private struct RecordingStrip: View {
                 ? status.text.replacingOccurrences(of: Status.notExported, with: "gerade angekommen") : status.text)
         PaperStrip {
             Ends {
-                Text(item.id == model.justFinished ? "Gerade eben" : item.date.short).font(.paper(16, bold: true, relativeTo: .callout))
-                if item.isExample { StampLabel(text: "BEISPIELDATEN") }
+                // with large type or a date with the year the stamp goes below the date instead of being cut off
+                let date = Text(item.id == model.justFinished ? "Gerade eben" : item.date.short)
+                    .font(.paper(16, bold: true, relativeTo: .callout))
+                if let stamp = item.stamp {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .firstTextBaseline) { date; StampLabel(text: stamp) }
+                        // room below for the tilted corner of the stamp
+                        VStack(alignment: .leading, spacing: 6) { date; StampLabel(text: stamp) }.padding(.bottom, 5)
+                    }
+                } else {
+                    date
+                }
             } trailing: {
-                Text(status.duration).font(.paper(14))
+                Text(status.duration).font(.paper(14)).layoutPriority(1)
             }
-            .lineLimit(1).minimumScaleFactor(0.7)
+            // at accessibility sizes date and stamp wrap: nothing of them may be cut off
+            .lineLimit(type.isAccessibilitySize ? nil : 1).minimumScaleFactor(0.7)
             .padding(EdgeInsets(top: 10, leading: 14, bottom: 3, trailing: 24))
             Group {
                 if let preview {
@@ -125,7 +137,7 @@ private struct RecordingStrip: View {
             withAnimation(.timingCurve(0.2, 1.2, 0.4, 1, duration: 0.6)) { falling = false }
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel([item.date.full, status.spokenDuration, item.strap ?? "Gurt unbekannt", text,
+        .accessibilityLabel([item.date.full, status.spokenDuration, item.source, text,
                              "\(item.markerCount) Marker"].joined(separator: ", "))
     }
 }
