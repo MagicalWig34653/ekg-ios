@@ -35,10 +35,19 @@ if DATA=$(xcrun simctl get_app_container "$UDID" de.linolaske.ekg data 2>/dev/nu
     base="${sums%.sha256}"
     (cd "$DATA/Documents" && shasum -a 256 -c "$sums") || status=1
     [ "$(head -c 8 "$base.edf")" = "0       " ] || { echo "not an EDF file: $base.edf"; status=1; }
+    # the files name the iPhone and its marker key, not the Karoo
+    head -c 168 "$base.edf" | tail -c 80 | grep -q ' X X iPhone-EKG *$' || { echo "EDF header does not name the iPhone: $base.edf"; status=1; }
+    ! grep '^marker,' "$base.ereignisse.csv" | grep -qv ',Marker-Taste$' || { echo "marker not named Marker-Taste: $base"; status=1; }
+    ! LC_ALL=C grep -aqE 'Karoo|Feldtaste' "$base.edf" "$base.ereignisse.csv" || { echo "export names the Karoo: $base"; status=1; }
     echo "$(basename "$base"): $(($(wc -l < "$base.csv") - 1)) samples, $(grep -c '^marker,' "$base.ereignisse.csv") markers"
     n=$((n + 1))
   done
   echo "Exports verified: $n"
+  # the exported files (sample data) go next to the screenshots, so a CI run can show them
+  if [ "$n" -gt 0 ]; then
+    out="${EKG_SHOTS_DIR:-$ROOT/ios/build/shots}/export-${EKG_LOOK:-light}"
+    mkdir -p "$out" && cp "$DATA"/Documents/*.edf "$DATA"/Documents/*.ereignisse.csv "$out"/
+  fi
   [ "$n" -gt 0 ] || [ "$#" -gt 0 ] || status=1
   # the built app carries its icon in all three looks of the home screen
   APP=$(xcrun simctl get_app_container "$UDID" de.linolaske.ekg app)
