@@ -60,13 +60,28 @@ jobs:
           distribution: temurin
           java-version: 25
       - uses: gradle/actions/setup-gradle@v4
-      - run: karoo/gradlew -p . :core:test
+      - run: karoo/gradlew -p . :core:test :transfer:test
+  transfer:
+    name: Transfer from the Karoo
+    needs: scope
+    if: needs.scope.outputs.level == 'full' && inputs.what != 'pictures'
+    runs-on: xcode-27
+    timeout-minutes: 20
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: true
+      - run: echo "JAVA_HOME=$JAVA_HOME_25_arm64" >> "$GITHUB_ENV"
+      - run: tools/transfer-test.sh
   ios:
     name: iPhone E2E (${{ matrix.look }})
     needs: scope
     if: needs.scope.outputs.level != 'docs' && inputs.what != 'pictures'
     runs-on: xcode-27
-    timeout-minutes: 60
+    # the whole suite takes 35-40 minutes on a good runner, a slow one needs half as long again
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -134,7 +149,7 @@ jobs:
           if-no-files-found: error
   test-scope:
     name: test-scope (${{ needs.scope.outputs.level || 'unknown' }})
-    needs: [scope, docs, core, ios]
+    needs: [scope, docs, core, transfer, ios]
     if: always() && inputs.what != 'pictures'
     runs-on: ubuntu-latest
     timeout-minutes: 5
