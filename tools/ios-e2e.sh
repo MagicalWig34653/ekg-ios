@@ -20,13 +20,21 @@ print((preferred(runtime) or phones(runtime)[-1:])[0], runtime["identifier"])')
 echo "Simulator: $DEVICE, $RUNTIME, look: ${EKG_LOOK:-light}"
 UDID=$(xcrun simctl create "EKG E2E $$" "$DEVICE" "$RUNTIME")
 trap 'xcrun simctl shutdown "$UDID" >/dev/null 2>&1 || true; xcrun simctl delete "$UDID"' EXIT
-xcrun simctl bootstatus "$UDID" -b >/dev/null # the first start takes minutes on a small machine; do not test meanwhile
+# the first start takes minutes on a small machine: build meanwhile, but do not test before it is done
+# (bootstatus -b boots and waits; a plain boot call blocks for minutes itself)
+xcrun simctl bootstatus "$UDID" -b >/dev/null &
+BOOT=$!
 status=0
-ui_tests() {
-  TEST_RUNNER_LOOK="${EKG_LOOK:-light}" TEST_RUNNER_SHOTS_DIR="${EKG_SHOTS_DIR:-$ROOT/ios/build/shots}" xcodebuild test -project ios/EKG.xcodeproj -scheme EKG \
-    -destination "id=$UDID" -derivedDataPath "${EKG_DERIVED_DATA:-ios/build/dd}" -collect-test-diagnostics never \
-    -parallel-testing-enabled NO "$@" || status=$?
+run_xcodebuild() {
+  xcodebuild "$@" -project ios/EKG.xcodeproj -scheme EKG -destination "id=$UDID" \
+    -derivedDataPath "${EKG_DERIVED_DATA:-ios/build/dd}" -parallel-testing-enabled NO
 }
+ui_tests() {
+  TEST_RUNNER_LOOK="${EKG_LOOK:-light}" TEST_RUNNER_SHOTS_DIR="${EKG_SHOTS_DIR:-$ROOT/ios/build/shots}" \
+    run_xcodebuild test-without-building -collect-test-diagnostics never "$@" || status=$?
+}
+run_xcodebuild build-for-testing "$@"
+wait "$BOOT"
 if [ "$#" -gt 0 ]; then
   ui_tests "$@"
 else

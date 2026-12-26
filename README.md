@@ -31,7 +31,15 @@ cd ekg-ios
 EKG_LOOK=dark tools/ios-e2e.sh                             # Abläufe im Simulator, ohne EKG_LOOK hell
 ```
 
-Die Bilder der Abläufe liegen danach in `ios/build/shots/`. Dieselben Tests laufen bei jedem Pull Request auf GitHub.
+Die Bilder der Abläufe liegen danach in `ios/build/shots/`. Auf GitHub richtet sich der Umfang nach den geänderten Dateien (`tools/test_level.py`):
+
+| Stufe | Wann | Was läuft |
+|---|---|---|
+| Doku | nur `docs/` und `*.md` | Links und Geheimnisse |
+| Klein | eine einzelne Ansicht oder Hilfe der App | ihre Tests, nur hell |
+| Voll | alles andere, nachts und auf Wunsch (Label `full-tests`) | Kern-Tests und alle Abläufe, hell und dunkel |
+
+Am Ende steht immer der Job `test-scope (docs|small|full)`. Ein Release braucht einen grünen vollen Lauf.
 
 Nur die Bilder der wichtigsten Ansichten, hell und dunkel, ohne Simulator auf dem eigenen Mac:
 
