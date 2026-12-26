@@ -16,6 +16,9 @@ struct DebugOptions {
     var brokenFile = false
     var look: ColorScheme?
     var hapticLog: String?
+    var noPermissionPrompt = false
+    var activityRefused = false
+    var activityEndsAfter: Double?
     var strapNotes: [String] = []
 
     init() {
@@ -32,6 +35,9 @@ struct DebugOptions {
         freeBytes = value("-freeMB").flatMap(Int64.init).map { $0 * 1_000_000 }
         brokenFile = args.contains("-brokenFile")
         hapticLog = value("-hapticLog")
+        noPermissionPrompt = args.contains("-noPermissionPrompt")
+        activityRefused = args.contains("-activityRefused")
+        activityEndsAfter = value("-activityEndsAfter").flatMap(Double.init)
         // "-strapNotes Polar H10,-,keep": the notes next to the recordings, oldest first ("-" removes one)
         strapNotes = value("-strapNotes")?.components(separatedBy: ",") ?? []
         look = value("-look").map { $0 == "dark" ? .dark : .light }

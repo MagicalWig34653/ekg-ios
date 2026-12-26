@@ -51,3 +51,19 @@ Helles Gerätegehäuse mit erhabenen Tasten, schwarze Punktanzeige, laufendes Sc
 | 24.12.2026 | „Beenden/Gespeichert“ ist das zweite Tippen auf „Stopp“; „Fertig“ ist eine gewöhnliche Taste | dann steht „gespeichert“ in der Anzeige |
 | 24.12.2026 | Jedes Ereignis einmal: Gurt weg erst nach 1 s, schlechter Kontakt erst wieder nach gutem, Speicherwarnung je Art einmal. Beispieldaten melden keinen Gurt, außer nach ihrem Aussetzer; das Freigeben des Gurts im Hintergrund ist kein Verlust | keine Dauer-Warnung, und ohne Gurt wird keiner behauptet |
 | 24.12.2026 | Streifen (Liste, Gurtwahl) und die Tab-Leiste bleiben ohne Haptik | nur die erhabenen Tasten haben einen Tastenhub |
+
+## Live Activity (Sperrbildschirm und Dynamic Island)
+
+| Datum | Entscheidung | Grund |
+|---|---|---|
+| 24.12.2026 | Widget-Erweiterung `ios/Widget` (Kennung `de.linolaske.ekg.widget`); Zustand und Tasten-Aktionen in `ios/Shared`, die App schreibt, die Erweiterung zeichnet nur. Ohne Mitteilungen an Server (kein Push) | Entwurf von Lino am 24.12. freigegeben („Ja, bitte so bauen“); die App läuft während der Aufzeichnung ohnehin |
+| 24.12.2026 | „Marker setzen“ und „Stopp“ von außen gehen durch dieselbe Aufzeichnung; „Stopp“ fragt wie in der App „Sicher?“ (Regel des Kerns: zweites Tippen innerhalb von 5 s) | ein einzelnes Tippen in der Hosentasche darf nie beenden |
+| 24.12.2026 | Geschrieben wird bei jedem Ereignis sofort, ein nur veränderter Puls höchstens alle 5 s, Unverändertes alle 30 s; die Zeit zählt iOS selbst (`ios/EKG/ActivityPacing.swift`) | Stromverbrauch |
+| 24.12.2026 | Hört die App auf zu schreiben (beendet, abgestürzt), steht nach 1 min „Stand unbekannt“ (bei verlorenem Gurt nach 15 min); beim nächsten Start wird jede alte Anzeige beendet | nie eine falsche „läuft“-Anzeige; ohne Gurt hält iOS die App an, obwohl die Aufzeichnung weiterläuft |
+| 24.12.2026 | Mitteilung „Gurt verloren“ wird beim Verlust mit 30 s Verzögerung an iOS übergeben und beim Wiederverbinden zurückgenommen; die Erlaubnis wird beim ersten Start einer Aufzeichnung erfragt | iOS liefert sie auch, wenn die App schläft; ohne Erlaubnis läuft alles andere unverändert |
+| 24.12.2026 | Schalter „Puls auf dem Sperrbildschirm“ (an) im Blatt „Gurt“; aus gilt auch für die Dynamic Island. In der App steht der Puls immer | einziges Blatt mit Einstellungen, keine neue Seite |
+| 24.12.2026 | Bei Beispieldaten steht „Beispiel“ neben dem Status; keine Kurve, keine Bewertung des Pulses | Beispieldaten überall als solche; keine Diagnose |
+| 25.12.2026 | Passt „Aufzeichnung läuft“ nicht neben die Kamera der Dynamic Island, steht dort „Läuft“ (bei unbekanntem Stand „Unbekannt“); VoiceOver liest den ganzen Wortlaut | auf dem iPhone 17 stand nur „Aufz…“; eine eigene Zeile darunter passt nicht in die 160 pt |
+| 25.12.2026 | Der Hinweis vor dem ersten Start nennt die Mitteilung bei verlorenem Gurt | iOS fragt bei der ersten Aufzeichnung nach der Erlaubnis und kann dabei keinen Grund nennen (HIG: Berechtigungen mit verständlichem Grund); ein eigener Schritt davor wäre ein Bildschirm mehr |
+| 25.12.2026 | Fängt wieder eine Aufzeichnung an („Weiter aufzeichnen“ oder neu), verschwindet das „Gespeichert“ vom Sperrbildschirm sofort; sonst bleibt es eine Viertelstunde | es lag über der laufenden Aufzeichnung samt Marker und Stopp |
+| 25.12.2026 | Eine gestoppte, noch fortsetzbare Aufzeichnung gilt in Liste und Detail als gespeichert. Export oder Löschen schließt sie ab; danach geht „Weiter aufzeichnen“ nicht mehr, das steht neben der Taste | die Liste sagte 5 Minuten lang „läuft gerade“, obwohl der Sperrbildschirm „Gespeichert“ meldet |

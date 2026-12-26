@@ -5,6 +5,7 @@ build/
 local.properties
 ios/*.xcodeproj/
 ios/EKG/Info.plist
+ios/Widget/Info.plist
 ios/build/
 ios/Signing.xcconfig
 .todolino.json

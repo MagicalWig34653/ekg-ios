@@ -6,6 +6,7 @@ struct StrapView: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var live: LiveValues // read through the model
     @Environment(\.dismiss) private var dismiss
+    @AppStorage("lockScreenPulse") private var lockScreenPulse = true
 
     var body: some View {
         VStack(spacing: 0) {
@@ -15,11 +16,16 @@ struct StrapView: View {
             .padding(.top, 10)
             display
             if model.recording {
-                Tray(bottom: 40) { recordingFacts }
+                Tray(bottom: 40) {
+                    recordingFacts
+                    pulseSwitch
+                }
             } else {
                 StrapList(scanner: StrapScanner(fake: model.debug.bluetooth), choice: model.choice) { next in
                     model.choose(next)
                     dismiss()
+                } settings: {
+                    pulseSwitch
                 }
             }
         }
@@ -34,6 +40,14 @@ struct StrapView: View {
                             rightColor: contact.color, big: model.battery.map { "\($0)%" } ?? "--%",
                             bigLabel: "Gurt-Akku \(model.battery.map { "\($0) %" } ?? "unbekannt")") {
             DisplayPair(left: "Gurt-Akku", right: example ? "kein Gurt gewählt" : model.linked ? "verbunden" : "wird gesucht")
+        }
+    }
+
+    private var pulseSwitch: some View {
+        TextStrip(title: "Sperrbildschirm") {
+            Toggle("Puls auf dem Sperrbildschirm", isOn: $lockScreenPulse).tint(Palette.orange)
+            Text("Auch in der Dynamic Island. Zeit und Gurtstatus stehen dort immer.")
+                .font(.footnote).foregroundStyle(Palette.paperMuted)
         }
     }
 
@@ -59,15 +73,18 @@ struct StrapView: View {
     }
 }
 
-private struct StrapList: View {
+private struct StrapList<Settings: View>: View {
     @StateObject var scanner: StrapScanner
     let choice: StrapChoice
     let choose: (StrapChoice) -> Void
+    let settings: Settings
 
-    init(scanner: @autoclosure @escaping () -> StrapScanner, choice: StrapChoice, choose: @escaping (StrapChoice) -> Void) {
+    init(scanner: @autoclosure @escaping () -> StrapScanner, choice: StrapChoice, choose: @escaping (StrapChoice) -> Void,
+         @ViewBuilder settings: () -> Settings) {
         _scanner = StateObject(wrappedValue: scanner())
         self.choice = choice
         self.choose = choose
+        self.settings = settings()
     }
 
     var body: some View {
@@ -79,6 +96,7 @@ private struct StrapList: View {
                    id: "choice.example") { choose(.example) }
             option("Forschungs-EKG", MitBihSource.companion.ATTRIBUTION, chosen: choice == .mitbih,
                    id: "choice.mitbih") { choose(.mitbih) }
+            settings.padding(.top, 8)
         }
         .onAppear { scanner.start() }
         .onDisappear { scanner.stop() }

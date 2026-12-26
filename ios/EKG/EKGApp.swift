@@ -2,10 +2,14 @@ import SwiftUI
 
 @main
 struct EKGApp: App {
-    @StateObject private var model = AppModel()
+    @StateObject private var model: AppModel
     @Environment(\.scenePhase) private var phase
 
     init() {
+        // made here, not on the first screen: a key of the Live Activity may start the app without showing one
+        let model = AppModel()
+        _model = StateObject(wrappedValue: model)
+        RecordingRemote.handler = { await model.remote($0) }
         // Apple's bar with its own glass and selection; only the colours of the active item: orange symbol, label in text colour
         let bar = UITabBarAppearance()
         bar.configureWithDefaultBackground()
@@ -21,6 +25,7 @@ struct EKGApp: App {
         WindowGroup {
             RootView().environmentObject(model).environmentObject(model.live)
                 .preferredColorScheme(model.debug.look) // nil outside the UI tests: the system decides
+                .onOpenURL { _ in model.showRecordings() } // "In der App ansehen" on the lock screen
         }
         .onChange(of: phase) { _, next in
             if next != .inactive { model.setBackground(next == .background) }
@@ -60,6 +65,8 @@ struct NoticeView: View {
                     Text("Diese App zeichnet das EKG deines Brustgurts auf. Sie stellt keine Diagnose und ersetzt keine ärztliche Untersuchung.")
                     Text("Bei Beschwerden (Brustschmerz, Atemnot, Schwindel, Herzstolpern) aufhören und zum Arzt, im Notfall 112.").bold()
                     Text("Die Daten bleiben auf diesem iPhone, bis du sie selbst exportierst oder löschst.")
+                    // said before iOS asks for the permission at the first recording
+                    Text("Fällt der Gurt beim Aufzeichnen länger als 30 s aus, meldet sich die App mit einer Mitteilung.")
                 }
             }
         }
