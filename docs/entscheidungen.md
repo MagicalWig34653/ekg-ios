@@ -94,3 +94,9 @@ Helles Gerätegehäuse mit erhabenen Tasten, schwarze Punktanzeige, laufendes Sc
 | 26.12.2026 | Sobald gekoppelt ist, sagt das Blatt das, noch vor der ersten Aufzeichnung | „Abbrechen“ sah sonst so aus, als wäre nichts passiert |
 | 26.12.2026 | Kopplung aufheben wirkt zuerst auf dem iPhone, erst danach wird der Karoo benachrichtigt | auch wenn die App dabei beendet wird, ist die Kopplung weg |
 | 26.12.2026 | Bei offener Kamera sperrt sich der Bildschirm wie gewohnt | ein vergessenes iPhone soll nicht offen liegen bleiben |
+
+## Wischen auf der Kurve
+
+| Datum | Entscheidung | Grund |
+|---|---|---|
+| 26.12.2026 | Das Blättern auf der aufgezeichneten Kurve ist ein UIKit-Wischer (`SidewaysSwipe`), der nur bei seitwärts gehendem Finger beginnt; kein SwiftUI-`DragGesture`, auch nicht als `simultaneousGesture` | beide hielten langsames und sehr schnelles Wischen nach oben vom Scrollen ab (gemessen am Simulator, iOS 27.3); so war main am 26.12. rot (Lauf 51993090101) |

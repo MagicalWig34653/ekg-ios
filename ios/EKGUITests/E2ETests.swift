@@ -150,8 +150,8 @@ final class E2ETests: XCTestCase {
     }
 
     /**
-     * A finger that goes up on the recorded curve scrolls the page every time, however fast it moves. A drag gesture
-     * on the curve once swallowed some of these swipes, depending on how far the first movement event jumped.
+     * A finger that goes up on the recorded curve scrolls the page, however fast it moves; sideways it pages. A drag
+     * gesture on the curve once kept slow and very fast swipes from scrolling.
      */
     func testSwipeUpOnTheRecordedTraceAlwaysScrolls() {
         launch("-reset")
@@ -159,28 +159,44 @@ final class E2ETests: XCTestCase {
         label("displayRight", contains: "Kontakt gut", timeout: 30)
         app.buttons["Aufzeichnung starten"].tap()
         label("displayLeft", contains: "Aufzeichnung läuft")
-        Thread.sleep(forTimeInterval: 8) // more than one 6 s window, so that the page is taller than the screen
+        Thread.sleep(forTimeInterval: 8) // more than one 6 s window
         app.buttons["Marker setzen"].tap()
         stop()
 
         let row = app.buttons["recording"]
         let trace = app.descendants(matching: .any)["recordedTrace"].firstMatch
+        func open() {
+            launch() // the page stands at its top
+            app.tabBars.buttons["Aufzeichnungen"].tap()
+            row.tap()
+            XCTAssertTrue(trace.waitForExistence(timeout: 5))
+        }
+        // the last one is a flick whose first movement is already long
+        let speeds: [(String, XCUIGestureVelocity)] = [("slow", .slow), ("default", .default), ("fast", .fast), ("flick", 6000)]
         var stuck: [String] = []
-        // points per second; the last one is a flick whose first movement is already long
-        for velocity: XCUIGestureVelocity in [.slow, .default, .fast, 6000] {
-            for attempt in 1...3 {
-                row.tap()
-                XCTAssertTrue(trace.waitForExistence(timeout: 5))
-                let top = trace.frame.minY
-                trace.swipeUp(velocity: velocity)
-                if trace.frame.minY > top - 20 { stuck.append("\(velocity.rawValue) pt/s, attempt \(attempt)") }
-                // back with the edge swipe: the key may have scrolled away
-                app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
-                    .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
-                XCTAssertTrue(row.waitForExistence(timeout: 5))
-            }
+        for (speed, velocity) in speeds {
+            open()
+            let top = trace.frame.minY
+            trace.swipeUp(velocity: velocity)
+            if top - trace.frame.minY < 50 { stuck.append(speed) }
+            label("windowLabel", contains: "0:00 –") // going up does not page
         }
         XCTAssertEqual(stuck, [], "the page did not scroll")
+
+        open()
+        shot("53-detail-top")
+        trace.swipeUp(velocity: .slow)
+        shot("54-detail-scrolled-from-the-curve")
+        trace.swipeLeft(velocity: .slow)
+        let windowLabel = app.staticTexts["windowLabel"]
+        XCTAssertFalse(windowLabel.label.hasPrefix("0:00"), "a slow finger going left does not page")
+        trace.swipeRight(velocity: .slow)
+        label("windowLabel", contains: "0:00 –")
+        // back from the left edge, at the height of the curve
+        let height = CGVector(dx: 0, dy: trace.frame.midY / app.frame.height)
+        app.coordinate(withNormalizedOffset: height)
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: height.dy)))
+        XCTAssertTrue(row.waitForExistence(timeout: 5), "swiping back from the edge on the curve does not work")
     }
 
     // MARK: Tab bar

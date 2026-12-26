@@ -119,7 +119,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        look: [light]
+        look: [light, dark]
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
       EKG_LOOK: ${{ matrix.look }}
@@ -137,7 +137,9 @@ jobs:
       # the flows that pass through the main views; the full set runs in full level runs
       - run: >
           tools/ios-e2e.sh
-          -only-testing:EKGUITests/E2ETests/testSwipeUpOnTheRecordedTraceAlwaysScrolls
+          -only-testing:EKGUITests/E2ETests/testFirstStartRecordListExportDelete
+          -only-testing:EKGUITests/E2ETests/testEmptyListAndStrapChoice
+          -only-testing:EKGUITests/E2ETests/testRealSampleAndUnknownAreToldApartEverywhere
       - if: always()
         uses: actions/upload-artifact@v4
         with:

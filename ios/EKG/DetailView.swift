@@ -113,10 +113,7 @@ struct DetailView: View {
                     .accessibilityLabel("Aufgezeichnetes EKG")
                     .accessibilityValue("\(paper.values.filter { $0 != missingValue }.count) Werte")
                     .accessibilityIdentifier("recordedTrace")
-                    .gesture(DragGesture(minimumDistance: 20).onEnded { g in
-                        guard abs(g.translation.width) > abs(g.translation.height) else { return }
-                        move(g.translation.width < 0 ? window : -window, total: total)
-                    })
+                    .overlay(SidewaysSwipe { move($0 * window, total: total) })
                 VStack(alignment: .leading, spacing: 2) {
                     Text(Status(item, active: active).text).accessibilityIdentifier("status")
                     Text("Raster 0,2 s und 0,1 mV, ungefiltert")
@@ -274,6 +271,42 @@ extension String {
     func replacingFirst(_ target: String, with: String) -> String {
         guard let r = range(of: target) else { return self }
         return replacingCharacters(in: r, with: with)
+    }
+}
+
+/**
+ * Pages the strip with a finger going sideways. UIKit, because the recognizer must not even begin for a finger going up
+ * or down: a SwiftUI drag on the strip kept slow and very fast swipes from scrolling the page, also as a simultaneous one.
+ */
+private struct SidewaysSwipe: UIViewRepresentable {
+    let page: (Double) -> Void // 1: later, -1: earlier
+
+    func makeCoordinator() -> Coordinator { Coordinator(page) }
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        let pan = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.panned))
+        pan.delegate = context.coordinator
+        view.addGestureRecognizer(pan)
+        return view
+    }
+
+    func updateUIView(_ view: UIView, context: Context) { context.coordinator.page = page }
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        var page: (Double) -> Void
+        init(_ page: @escaping (Double) -> Void) { self.page = page }
+
+        func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
+            guard let pan = gesture as? UIPanGestureRecognizer else { return true }
+            let velocity = pan.velocity(in: pan.view)
+            return abs(velocity.x) > abs(velocity.y)
+        }
+
+        @objc func panned(_ pan: UIPanGestureRecognizer) {
+            let x = pan.translation(in: pan.view).x
+            if pan.state == .ended, abs(x) >= 20 { page(x < 0 ? 1 : -1) }
+        }
     }
 }
 
