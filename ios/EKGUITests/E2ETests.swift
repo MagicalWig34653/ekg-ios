@@ -149,6 +149,40 @@ final class E2ETests: XCTestCase {
         return showsMarker(picture) && app.staticTexts["displaySummary"].firstMatch.label.contains("keine Lücken")
     }
 
+    /**
+     * A finger that goes up on the recorded curve scrolls the page every time, however fast it moves. A drag gesture
+     * on the curve once swallowed some of these swipes, depending on how far the first movement event jumped.
+     */
+    func testSwipeUpOnTheRecordedTraceAlwaysScrolls() {
+        launch("-reset")
+        app.buttons["Verstanden"].tap()
+        label("displayRight", contains: "Kontakt gut", timeout: 30)
+        app.buttons["Aufzeichnung starten"].tap()
+        label("displayLeft", contains: "Aufzeichnung läuft")
+        Thread.sleep(forTimeInterval: 8) // more than one 6 s window, so that the page is taller than the screen
+        app.buttons["Marker setzen"].tap()
+        stop()
+
+        let row = app.buttons["recording"]
+        let trace = app.descendants(matching: .any)["recordedTrace"].firstMatch
+        var stuck: [String] = []
+        // points per second; the last one is a flick whose first movement is already long
+        for velocity: XCUIGestureVelocity in [.slow, .default, .fast, 6000] {
+            for attempt in 1...3 {
+                row.tap()
+                XCTAssertTrue(trace.waitForExistence(timeout: 5))
+                let top = trace.frame.minY
+                trace.swipeUp(velocity: velocity)
+                if trace.frame.minY > top - 20 { stuck.append("\(velocity.rawValue) pt/s, attempt \(attempt)") }
+                // back with the edge swipe: the key may have scrolled away
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
+                    .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
+                XCTAssertTrue(row.waitForExistence(timeout: 5))
+            }
+        }
+        XCTAssertEqual(stuck, [], "the page did not scroll")
+    }
+
     // MARK: Tab bar
 
     /** Apple's tab bar is the only way between the two screens, and switching during a recording loses nothing. */
