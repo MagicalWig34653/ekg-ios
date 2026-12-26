@@ -19,6 +19,7 @@ struct DebugOptions {
     var nightHours = 0
     var nightStalls = 0
     var strapNotes: [String] = []
+    var yearAhead = false
 
     init() {
         #if DEBUG
@@ -38,6 +39,7 @@ struct DebugOptions {
         nightStalls = value("-stalls").flatMap(Int.init) ?? 0 // short stalls on top of the outages of that night
         // "-strapNotes Polar H10,-,keep": the notes next to the recordings, oldest first ("-" removes one)
         strapNotes = value("-strapNotes")?.components(separatedBy: ",") ?? []
+        yearAhead = args.contains("-yearAhead") // the list shows dates as a year from now: with the year
         look = value("-look").map { $0 == "dark" ? .dark : .light }
         // "-outage 6-18": the strap is gone during these seconds after the start
         if let parts = value("-outage")?.split(separator: "-").compactMap({ Int64($0) }), parts.count == 2 {
