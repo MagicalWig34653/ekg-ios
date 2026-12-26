@@ -1,0 +1,115 @@
+#!/usr/bin/env python3
+"""Tests of the test level selection: python3 -I tools/test_level_test.py"""
+import re
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / 'tools'))
+import test_level as t  # noqa: E402
+
+
+class Selection(unittest.TestCase):
+    def level(self, *paths, **kw):
+        return t.select(list(paths), **kw)['level']
+
+    def test_every_risk_area_is_full(self):
+        for risk, path in {
+            'rights (Bluetooth authorization)': 'ios/EKG/Bluetooth.swift',
+            'rights and encryption declaration': 'ios/project.yml',
+            'privacy manifest': 'ios/EKG/PrivacyInfo.xcprivacy',
+            'secrets (signing)': 'ios/Config.xcconfig',
+            'deleting a recording': 'ios/EKG/DetailView.swift',
+            'recording logic': 'ios/EKG/AppModel.swift',
+            'upload': 'tools/testflight.sh',
+            'export options': 'ios/ExportOptions.plist',
+            'CI file': '.github/workflows/ci.yml',
+            'test tool': 'tools/ios-e2e.sh',
+            'level selection itself': 'tools/test_level.py',
+            'end to end tests': 'ios/EKGUITests/E2ETests.swift',
+            'dependency': 'build.gradle.kts',
+            'shared core': 'karoo',
+            'shared drawing': 'ios/EKG/Paper.swift',
+            'shared look': 'ios/EKG/Theme.swift',
+        }.items():
+            with self.subTest(risk):
+                self.assertEqual(self.level(path), 'full')
+
+    def test_unknown_file_is_full(self):
+        self.assertEqual(self.level('something/new.bin'), 'full')
+        self.assertEqual(self.level('ios/EKG/NewView.swift'), 'full')
+
+    def test_texts_are_docs(self):
+        self.assertEqual(self.level('README.md', 'docs/entscheidungen.md', 'docs/screenshots/list-light.jpg'), 'docs')
+
+    def test_small_view_runs_light_and_only_its_tests(self):
+        got = t.select(['ios/EKG/ListView.swift', 'README.md'])
+        self.assertEqual(got['level'], 'small')
+        self.assertEqual(got['looks'], ['light'])
+        self.assertIn('-only-testing:EKGUITests/E2ETests/testEmptyListAndStrapChoice', got['tests'])
+
+    def test_full_runs_both_looks_and_all_tests(self):
+        got = t.select(['karoo'])
+        self.assertEqual((got['looks'], got['tests']), (['light', 'dark'], []))
+
+    def test_one_risky_file_makes_the_change_full(self):
+        self.assertEqual(self.level('ios/EKG/ListView.swift', 'ios/EKG/AppModel.swift'), 'full')
+
+    def test_label_and_empty_change_are_full(self):
+        self.assertEqual(self.level('README.md', force=True), 'full')
+        self.assertEqual(self.level(), 'full')
+
+    def test_selected_tests_exist(self):
+        sources = {p.stem: p.read_text() for p in (ROOT / 'ios/EKGUITests').glob('*.swift')}
+        for path, tests in t.SMALL.items():
+            self.assertTrue((ROOT / path).is_file(), path)
+            for name in tests:
+                suite, _, method = name.partition('/')
+                self.assertIn(f'final class {suite}:', sources[suite], name)
+                if method:
+                    self.assertRegex(sources[suite], rf'func {re.escape(method)}\(', name)
+
+
+class Gate(unittest.TestCase):
+    def needs(self, level, **results):
+        jobs = {'scope': 'success', 'docs': 'success', 'core': 'success', 'ios': 'success'} | results
+        needs = {name: {'result': result, 'outputs': {}} for name, result in jobs.items()}
+        needs['scope']['outputs'] = {'level': level}
+        return needs
+
+    def test_skipped_on_purpose_is_green(self):
+        self.assertEqual(t.gate(self.needs('docs', core='skipped', ios='skipped')), [])
+        self.assertEqual(t.gate(self.needs('small', core='skipped')), [])
+        self.assertEqual(t.gate(self.needs('full')), [])
+
+    def test_missing_failed_or_cancelled_is_red(self):
+        self.assertTrue(t.gate(self.needs('full', core='skipped')))
+        self.assertTrue(t.gate(self.needs('small', ios='skipped')))
+        self.assertTrue(t.gate(self.needs('small', core='cancelled')))
+        self.assertTrue(t.gate(self.needs('docs', docs='failure')))
+        self.assertTrue(t.gate(self.needs('', docs='success')))
+
+
+class Docs(unittest.TestCase):
+    def check(self, files):
+        with tempfile.TemporaryDirectory() as folder:
+            for name, text in files.items():
+                path = Path(folder, name)
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(text)
+            return t.check_docs(folder, list(files))
+
+    def test_good_links_pass(self):
+        self.assertEqual(self.check({'README.md': '[a](docs/a.md#x) [b](https://example.org) [c](#y)', 'docs/a.md': 'x'}), [])
+
+    def test_broken_link_and_key_are_found(self):
+        self.assertEqual(len(self.check({'README.md': '![a](docs/missing.jpg)'})), 1)
+        self.assertEqual(len(self.check({'notes.txt': '-----BEGIN ' + 'PRIVATE KEY-----'})), 1)
+        self.assertEqual(len(self.check({'x.xcconfig': 'DEVELOPMENT_TEAM = ' + 'ABCDE12345'})), 1)
+        self.assertEqual(len(self.check({'x.yml': 'token: ghp_' + 'a' * 36})), 1)
+
+
+if __name__ == '__main__':
+    unittest.main()

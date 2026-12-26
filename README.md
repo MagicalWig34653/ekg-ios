@@ -32,7 +32,15 @@ EKG_LOOK=dark tools/ios-e2e.sh                             # Abläufe im Simulat
 EKG_NIGHT=1 tools/ios-e2e.sh -only-testing:EKGUITests/E2ETests/testTenHourNight   # Langlauf über 10 Stunden
 ```
 
-Die Bilder der Abläufe liegen danach in `ios/build/shots/`. Dieselben Tests laufen bei jedem Pull Request auf GitHub.
+Die Bilder der Abläufe liegen danach in `ios/build/shots/`. Auf GitHub richtet sich der Umfang nach den geänderten Dateien (`tools/test_level.py`):
+
+| Stufe | Wann | Was läuft |
+|---|---|---|
+| Doku | nur `docs/` und `*.md` | Links und Geheimnisse |
+| Klein | eine einzelne Ansicht oder Hilfe der App | ihre Tests, nur hell |
+| Voll | alles andere, nachts und auf Wunsch (Label `full-tests`) | Kern-Tests und alle Abläufe, hell und dunkel |
+
+Am Ende steht immer der Job `test-scope (docs|small|full)`. Ein Release braucht einen grünen vollen Lauf.
 
 Nur die Bilder der wichtigsten Ansichten, hell und dunkel, ohne Simulator auf dem eigenen Mac:
 
