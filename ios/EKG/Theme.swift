@@ -353,9 +353,13 @@ extension Date {
     /** `Heute · 07:52`, `22.12. · 18:05`; with the year once it is over. */
     var short: String {
         let calendar = Calendar.current
-        if calendar.isDateInToday(self) { return "Heute · " + format("HH:mm") }
-        return format(calendar.isDate(self, equalTo: .now, toGranularity: .year) ? "d.M. · HH:mm" : "d.M.yyyy · HH:mm")
+        let now = Self.displayNow
+        if calendar.isDate(self, inSameDayAs: now) { return "Heute · " + format("HH:mm") }
+        return format(calendar.isDate(self, equalTo: now, toGranularity: .year) ? "d.M. · HH:mm" : "d.M.yyyy · HH:mm")
     }
+
+    private static let yearAhead = DebugOptions().yearAhead
+    private static var displayNow: Date { yearAhead ? Date.now.addingTimeInterval(366 * 86400) : .now }
 
     private func format(_ pattern: String) -> String {
         let f = DateFormatter()

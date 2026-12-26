@@ -461,6 +461,28 @@ final class E2ETests: XCTestCase {
                           "\(suffix) missing")
             app.buttons["back"].tap()
         }
+
+        // the long stamp has to stay readable with larger type and once the date carries the year
+        let xxxl = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXXL"]
+        let largest = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        for (args, name) in [(xxxl, "40-list-origins-xxxl"), (["-yearAhead"], "41-list-origins-year"),
+                             (xxxl + ["-yearAhead"], "42-list-origins-year-xxxl"),
+                             (largest + ["-yearAhead"], "43-list-origins-year-largest")] {
+            app.terminate()
+            app.launchArguments = args + ["-look", look]
+            app.launch()
+            tab("Aufzeichnungen")
+            XCTAssertTrue(rows.element(boundBy: 0).waitForExistence(timeout: 5))
+            Thread.sleep(forTimeInterval: 2)
+            shot(name)
+            if args.first == largest.first { // the strip of unknown origin is below the first screen
+                let distance = rows.element(boundBy: 1).frame.minY - rows.element(boundBy: 0).frame.minY
+                let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
+                from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -distance)),
+                           withVelocity: .slow, thenHoldForDuration: 0.5)
+                shot("44-list-origins-year-largest-scrolled")
+            }
+        }
     }
 
     // MARK: Less common states
