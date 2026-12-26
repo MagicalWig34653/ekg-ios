@@ -60,6 +60,7 @@ final class AppModel: ObservableObject {
     let debug = DebugOptions()
     private let defaults = UserDefaults.standard
     private var engine: EkgEngine!
+    private(set) var karoo: Karoo!
     private var replay: ReplayH10?
     private var ble: BleRadio?
     private var timer: Timer?
@@ -141,6 +142,8 @@ final class AppModel: ObservableObject {
             strapName: { [unowned self] in MainActor.assumeIsolated { self.choice.name } },
             sampleRateHz: 130
         )
+        karoo = Karoo(folder: recordingsDir, freeBytes: { [dir, free = debug.freeBytes] in free ?? AppModel.freeBytes(at: dir) },
+                      onArrival: { [weak self] in self?.refreshList() })
         refreshList()
         newPaper()
         tick()
@@ -152,8 +155,11 @@ final class AppModel: ObservableObject {
     nonisolated static func now() -> Int64 { Int64(Date().timeIntervalSince1970 * 1000) }
 
     private func freeBytes() -> Int64 {
-        if let free = debug.freeBytes { return free }
-        let v = try? recordingsDir.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+        debug.freeBytes ?? AppModel.freeBytes(at: recordingsDir)
+    }
+
+    nonisolated private static func freeBytes(at dir: URL) -> Int64 {
+        let v = try? dir.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
         return v?.volumeAvailableCapacityForImportantUsage ?? Int64.max
     }
 
@@ -181,6 +187,7 @@ final class AppModel: ObservableObject {
         guard engine != nil, !resting else { return }
         if !debug.strapIsAway { replay?.pump(nowMs: AppModel.now()) }
         engine.tick()
+        allowKaroo()
         if inBackground && engine.activeId == nil { // without a recording let go of the strap, or it never switches off
             resting = true
             ble?.release()
@@ -286,12 +293,16 @@ final class AppModel: ObservableObject {
         guard background != inBackground else { return }
         inBackground = background
         if !background { outside.retry() }
+        allowKaroo()
         if resting && !background {
             resting = false
             engine.applySettings() // connect again at once
         }
         tick()
     }
+
+    /** Recordings only come from the Karoo while the app is open and this iPhone records nothing itself. */
+    private func allowKaroo() { karoo.allow(!inBackground && engine.activeId == nil) }
 
     private func recent() -> [Int16] {
         let k = engine.recentSamples(seconds: 10)

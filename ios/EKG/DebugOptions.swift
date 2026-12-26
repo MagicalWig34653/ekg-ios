@@ -1,4 +1,5 @@
 import EkgCore
+import KarooTransfer
 import SwiftUI
 
 /**
@@ -19,6 +20,11 @@ struct DebugOptions {
     var noPermissionPrompt = false
     var activityRefused = false
     var activityEndsAfter: Double?
+    /// Stands in for the camera: whatever text is in this file is the QR code in front of it.
+    var cameraFile: String?
+    var cameraDenied = false
+    /// Why nothing comes from the Karoo, one after the other.
+    var karooFails: [TransferError] = []
     var strapNotes: [String] = []
     var strapAwayFile: String?
     var warningRefusedOnce = false
@@ -41,6 +47,9 @@ struct DebugOptions {
         noPermissionPrompt = args.contains("-noPermissionPrompt")
         activityRefused = args.contains("-activityRefused")
         activityEndsAfter = value("-activityEndsAfter").flatMap(Double.init)
+        cameraFile = value("-cameraFile")
+        cameraDenied = args.contains("-cameraDenied")
+        karooFails = value("-karooFails")?.split(separator: ",").compactMap { TransferError(rawValue: String($0)) } ?? []
         // "-strapNotes Polar H10,-,keep": the notes next to the recordings, oldest first ("-" removes one)
         strapNotes = value("-strapNotes")?.components(separatedBy: ",") ?? []
         yearAhead = args.contains("-yearAhead") // the list shows dates as a year from now: with the year

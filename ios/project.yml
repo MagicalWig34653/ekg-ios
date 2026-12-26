@@ -13,10 +13,16 @@ settings:
     SWIFT_VERSION: "5.0"
     MARKETING_VERSION: "0.1"
     CURRENT_PROJECT_VERSION: 1
+packages:
+  KarooTransfer:
+    path: KarooTransfer
 targets:
   EKG:
     type: application
     platform: iOS
+    dependencies:
+      - package: KarooTransfer
+      - target: EKGWidget
     sources:
       - EKG
       - Shared
@@ -31,6 +37,9 @@ targets:
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         NSBluetoothAlwaysUsageDescription: EKG verbindet sich mit deinem Brustgurt (Polar H10), um das EKG aufzuzeichnen.
+        NSCameraUsageDescription: Damit liest EKG den QR-Code am Karoo.
+        NSLocalNetworkUsageDescription: EKG holt fertige Aufzeichnungen von deinem Karoo, wenn beide im selben WLAN sind.
+        NSBonjourServices: [_krsync._tcp]
         UIBackgroundModes: [bluetooth-central]
         NSSupportsLiveActivities: true
         UIFileSharingEnabled: true
@@ -44,8 +53,6 @@ targets:
         ENABLE_USER_SCRIPT_SANDBOXING: NO
         FRAMEWORK_SEARCH_PATHS: $(SRCROOT)/../karoo/core/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)
         OTHER_LDFLAGS: $(inherited) -framework EkgCore
-    dependencies:
-      - target: EKGWidget
     preBuildScripts:
       - name: Shared EKG core (Kotlin)
         basedOnDependencyAnalysis: false
@@ -79,7 +86,7 @@ targets:
     type: bundle.ui-testing
     platform: iOS
     # the running paper, the haptics and how often the Live Activity is written are checked without the app
-    sources: [EKGUITests, EKG/LivePaper.swift, EKG/Haptics.swift, EKG/ActivityPacing.swift, Shared/RecordingAttributes.swift]
+    sources: [EKGUITests, EKG/LivePaper.swift, EKG/Haptics.swift, EKG/ActivityPacing.swift, Shared/RecordingAttributes.swift, KarooTransfer/Tests/KarooTransferTests/DemoKaroo.swift]
     dependencies:
       - target: EKG
     settings:

@@ -74,7 +74,7 @@ def gate(needs):
     level = scope.get('outputs', {}).get('level')
     if scope.get('result') != 'success' or level not in ('docs', 'small', 'full'):
         return ['level selection did not succeed']
-    required = {'docs': ['docs'], 'small': ['docs', 'ios'], 'full': ['docs', 'core', 'ios']}[level]
+    required = {'docs': ['docs'], 'small': ['docs', 'ios'], 'full': ['docs', 'core', 'transfer', 'ios']}[level]
     return [f'{job}: {info["result"]}' for job, info in needs.items()
             if info['result'] != 'success' and (job in required or info['result'] != 'skipped')]
 
