@@ -22,6 +22,7 @@ struct DebugOptions {
     var strapNotes: [String] = []
     var strapAwayFile: String?
     var warningRefusedOnce = false
+    var yearAhead = false
 
     init() {
         #if DEBUG
@@ -42,6 +43,7 @@ struct DebugOptions {
         activityEndsAfter = value("-activityEndsAfter").flatMap(Double.init)
         // "-strapNotes Polar H10,-,keep": the notes next to the recordings, oldest first ("-" removes one)
         strapNotes = value("-strapNotes")?.components(separatedBy: ",") ?? []
+        yearAhead = args.contains("-yearAhead") // the list shows dates as a year from now: with the year
         look = value("-look").map { $0 == "dark" ? .dark : .light }
         // "-strapAwayWhile path": the strap is gone as long as this file exists; the UI test decides when and how long
         strapAwayFile = value("-strapAwayWhile")
