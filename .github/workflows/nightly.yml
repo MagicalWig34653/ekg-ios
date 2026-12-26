@@ -1,0 +1,19 @@
+# Full run once a night, only when main has a commit without a green full run.
+name: Nightly
+on:
+  schedule:
+    - cron: '23 1 * * *'
+  workflow_dispatch:
+permissions:
+  actions: write
+  contents: read
+jobs:
+  nightly:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - name: Start the full run if needed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I tools/test_level.py nightly
