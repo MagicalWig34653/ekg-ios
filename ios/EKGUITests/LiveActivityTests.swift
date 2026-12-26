@@ -60,7 +60,7 @@ extension E2ETests {
         let away = NSTemporaryDirectory() + "strap-away"
         try? FileManager.default.removeItem(atPath: away)
         addTeardownBlock { try? FileManager.default.removeItem(atPath: away) }
-        launch("-reset", "-askNotifications", "-strapAwayWhile", away)
+        launch("-reset", "-askNotifications", "-strapAwayWhile", away, "-warningRefusedOnce") // one retry is needed
         app.buttons["Verstanden"].tap()
         app.buttons["Aufzeichnung starten"].tap()
         answerNotifications(allow: true)

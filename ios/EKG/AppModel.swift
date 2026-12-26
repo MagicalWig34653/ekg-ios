@@ -118,7 +118,8 @@ final class AppModel: ObservableObject {
         values.isExcludedFromBackup = true
         try? dir.setResourceValues(values)
         recordingsDir = dir
-        outside = LiveActivityCenter(refused: debug.activityRefused, endsAfter: debug.activityEndsAfter)
+        outside = LiveActivityCenter(refused: debug.activityRefused, endsAfter: debug.activityEndsAfter,
+                                     refuseWarning: debug.warningRefusedOnce)
         if !debug.strapNotes.isEmpty { debug.rewriteStrapNotes(in: dir) }
         if let path = debug.hapticLog { Haptics.record(into: path) }
         if debug.brokenFile { try? Data("broken".utf8).write(to: dir.appendingPathComponent("20261220-083000.journal")) }

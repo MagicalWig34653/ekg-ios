@@ -21,6 +21,7 @@ struct DebugOptions {
     var activityEndsAfter: Double?
     var strapNotes: [String] = []
     var strapAwayFile: String?
+    var warningRefusedOnce = false
 
     init() {
         #if DEBUG
@@ -44,6 +45,7 @@ struct DebugOptions {
         look = value("-look").map { $0 == "dark" ? .dark : .light }
         // "-strapAwayWhile path": the strap is gone as long as this file exists; the UI test decides when and how long
         strapAwayFile = value("-strapAwayWhile")
+        warningRefusedOnce = args.contains("-warningRefusedOnce")
         // "-outage 6-18": the strap is gone during these seconds after the start
         if let parts = value("-outage")?.split(separator: "-").compactMap({ Int64($0) }), parts.count == 2 {
             outages = [KotlinLongRange(start: parts[0] * 1000, endInclusive: parts[1] * 1000)]

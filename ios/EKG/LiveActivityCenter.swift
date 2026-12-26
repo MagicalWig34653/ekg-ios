@@ -15,10 +15,15 @@ final class LiveActivityCenter {
     private var writing: Task<Void, Never>?
     private let refused: Bool
     private let endsAfter: Double?
+    /// When the strap was lost, nil while it is there: a warning iOS refused is only tried again for this loss.
+    private var lostAt: Date?
+    /// UI test: act as if iOS refused the next warning.
+    private var refuseWarning: Bool
 
     private static let lostStrap = "strapLost"
 
-    init(refused: Bool = false, endsAfter: Double? = nil) {
+    init(refused: Bool = false, endsAfter: Double? = nil, refuseWarning: Bool = false) {
+        self.refuseWarning = refuseWarning
         self.refused = refused
         self.endsAfter = endsAfter
         dismissAll() // a new process has no recording: whatever is still shown is left over from one that was killed
@@ -99,15 +104,44 @@ final class LiveActivityCenter {
 
     /// Once, when the strap stays away for 30 s. Handed to iOS right away: it arrives even if the app is suspended.
     func strapLost(secondsAgo: Double) {
+        let lostAt = Date() - secondsAgo
+        self.lostAt = lostAt
+        warn(lostAt, attemptsLeft: 5)
+    }
+
+    /// iOS can refuse the request although the permission has just been given ("Source is not authorized", seen on the
+    /// simulator), so a refused one is tried again while the same loss lasts.
+    private func warn(_ lostAt: Date, attemptsLeft: Int) {
         let content = UNMutableNotificationContent()
         content.title = "Gurt verloren"
         content.body = "Seit 30 s kein Signal vom Brustgurt. Die Aufzeichnung läuft weiter, diese Zeit fehlt im EKG."
         content.sound = .default // vibrates
-        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(1, 30 - secondsAgo), repeats: false)
-        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: Self.lostStrap, content: content, trigger: trigger))
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(1, 30 + lostAt.timeIntervalSinceNow), repeats: false)
+        let request = UNNotificationRequest(identifier: Self.lostStrap, content: content, trigger: trigger)
+        let awake = UIApplication.shared.beginBackgroundTask(withName: "warning")
+        Task {
+            do {
+                if refuseWarning {
+                    refuseWarning = false
+                    throw UNError(.notificationsNotAllowed)
+                }
+                try await UNUserNotificationCenter.current().add(request)
+                if self.lostAt != lostAt { removeWarning() } // the strap came back meanwhile
+            } catch {
+                NSLog("notification about the lost strap refused: %@", String(describing: error))
+                try? await Task.sleep(for: .seconds(3))
+                if self.lostAt == lostAt, attemptsLeft > 1 { warn(lostAt, attemptsLeft: attemptsLeft - 1) }
+            }
+            UIApplication.shared.endBackgroundTask(awake)
+        }
     }
 
     func strapBack() {
+        lostAt = nil
+        removeWarning()
+    }
+
+    private func removeWarning() {
         let center = UNUserNotificationCenter.current()
         center.removePendingNotificationRequests(withIdentifiers: [Self.lostStrap])
         center.removeDeliveredNotifications(withIdentifiers: [Self.lostStrap])
