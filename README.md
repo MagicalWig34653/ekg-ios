@@ -29,6 +29,7 @@ cd ekg-ios
 (cd ios && xcodegen generate && open EKG.xcodeproj)        # in Xcode ansehen
 (. tools/java-home.sh && karoo/gradlew -p . :core:test)    # Tests des Kerns
 EKG_LOOK=dark tools/ios-e2e.sh                             # Abläufe im Simulator, ohne EKG_LOOK hell
+EKG_NIGHT=1 tools/ios-e2e.sh -only-testing:EKGUITests/E2ETests/testTenHourNight   # Langlauf über 10 Stunden
 ```
 
 Die Bilder der Abläufe liegen danach in `ios/build/shots/`. Dieselben Tests laufen bei jedem Pull Request auf GitHub.

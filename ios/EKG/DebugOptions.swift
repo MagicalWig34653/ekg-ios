@@ -16,6 +16,8 @@ struct DebugOptions {
     var brokenFile = false
     var look: ColorScheme?
     var hapticLog: String?
+    var nightHours = 0
+    var nightStalls = 0
     var strapNotes: [String] = []
 
     init() {
@@ -32,6 +34,8 @@ struct DebugOptions {
         freeBytes = value("-freeMB").flatMap(Int64.init).map { $0 * 1_000_000 }
         brokenFile = args.contains("-brokenFile")
         hapticLog = value("-hapticLog")
+        nightHours = value("-night").flatMap(Int.init) ?? 0 // a whole night as one finished recording
+        nightStalls = value("-stalls").flatMap(Int.init) ?? 0 // short stalls on top of the outages of that night
         // "-strapNotes Polar H10,-,keep": the notes next to the recordings, oldest first ("-" removes one)
         strapNotes = value("-strapNotes")?.components(separatedBy: ",") ?? []
         look = value("-look").map { $0 == "dark" ? .dark : .light }

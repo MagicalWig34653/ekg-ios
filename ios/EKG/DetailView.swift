@@ -12,8 +12,10 @@ struct DetailView: View {
     @State private var files: [URL] = []
     @State private var exportError = false
     @State private var confirmDelete = false
+    @State private var showShortGaps = false
 
     private let window = 6.0
+    private let shortGap = 10.0 // gaps below this many seconds are collapsed when there are several
     private var item: RecordingSummary? { model.recordings.first { $0.id == id } }
     private var active: Bool { id == model.activeId }
 
@@ -30,6 +32,13 @@ struct DetailView: View {
             }
         }
         .scrollIndicators(.hidden)
+        // scrolled, the dark display must not run under the status bar
+        .overlay(alignment: .top) {
+            GeometryReader { g in
+                Palette.bodyTop.frame(height: g.safeAreaInsets.top).offset(y: -g.safeAreaInsets.top)
+            }
+            .allowsHitTesting(false)
+        }
         .safeAreaInset(edge: .bottom, spacing: 0) { if let item { actions(item) } }
         .background(DeviceBody())
         .toolbar(.hidden, for: .navigationBar)
@@ -84,7 +93,9 @@ struct DetailView: View {
 
     private func display(_ item: RecordingSummary) -> some View {
         let status = Status(item, active: active)
-        let gaps = item.gapSeconds > 0 ? "Lücken \(Format.shared.short(sec: item.gapSeconds))" : "keine Lücken"
+        let count = contents?.gaps.count ?? 0
+        let gaps = item.gapSeconds > 0
+            ? "\(count) \(count == 1 ? "Lücke" : "Lücken") \(Format.shared.short(sec: item.gapSeconds))" : "keine Lücken"
         return DisplayPanel(left: item.date.full, right: item.source, big: status.duration, bigLabel: status.spokenDuration) {
             DisplayPair(left: Format.shared.bytes(n: item.sizeBytes),
                         right: item.state == .unreadable ? "nicht lesbar" : "\(gaps) · \(item.markerCount) Marker")
@@ -106,7 +117,12 @@ struct DetailView: View {
                 } trailing: {
                     Text("von \(time(total))").font(.paper(14))
                 }
-                .padding(EdgeInsets(top: 10, leading: 14, bottom: 5, trailing: 24))
+                .padding(EdgeInsets(top: 10, leading: 14, bottom: 1, trailing: 24))
+                // the line above counts from the start; this is the time of day of the same window
+                Text("Uhrzeit \(date(item, start).hourMinuteSecond) – \(date(item, min(start + window, total)).hourMinuteSecond)")
+                    .font(.paper(14)).foregroundStyle(Palette.paperMuted)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(EdgeInsets(top: 0, leading: 14, bottom: 5, trailing: 24))
                 PaperView(content: paper, from: Double(paper.origin), slots: Double(slots))
                     .frame(height: 198)
                     .accessibilityElement()
@@ -126,9 +142,12 @@ struct DetailView: View {
             }
             .padding(.vertical, 9)
             .background(Well(shape: Rectangle()))
-            .padding(.top, 24)
+            .padding(.top, 12) // little air: the marker keys belong on the first screen
             if total > window { paging(total) }
-            if !c.markers.isEmpty { markers(c.markers.map { Double($0.sampleIndex) / rate }, total: total) }
+            if !c.markers.isEmpty { markers(c.markers.map { Double($0.sampleIndex) / rate }, item, total: total) }
+            if !c.gaps.isEmpty {
+                gaps(c.gaps.map { (Double($0.afterIndex) / rate, Double($0.nextIndex - $0.afterIndex) / rate) }, item, total: total)
+            }
         } else {
             TextStrip(title: "⚠ Diese Aufzeichnung lässt sich nicht anzeigen.") {
                 Text("Die Datei ist leer oder nicht lesbar. Du kannst sie über „Mehr“ oben rechts löschen.")
@@ -160,30 +179,67 @@ struct DetailView: View {
                 .accessibilityIdentifier("next")
         }
         .buttonStyle(KeyStyle())
-        .padding(EdgeInsets(top: 16, leading: 20, bottom: 0, trailing: 20))
+        .padding(EdgeInsets(top: 10, leading: 20, bottom: 0, trailing: 20))
     }
 
     /// Jump to a marker: it ends up in the middle of the window.
-    private func markers(_ times: [Double], total: Double) -> some View {
+    private func markers(_ times: [Double], _ item: RecordingSummary, total: Double) -> some View {
         ScrollView(.horizontal) {
             HStack(spacing: 12) {
                 ForEach(Array(times.enumerated()), id: \.offset) { n, at in
                     Button { start = max(0, min(at - window / 2, total - window)) } label: {
                         SmallKeyLabel {
                             MarkerRing(number: n + 1)
-                            Text("bei \(time(at))")
+                            Text("\(date(item, at).hourMinute) Uhr")
                         }
                     }
                     .buttonStyle(KeyStyle())
-                    .accessibilityLabel("Marker \(n + 1) bei \(time(at))")
+                    .accessibilityLabel("Marker \(n + 1) um \(date(item, at).hourMinute) Uhr")
                     .accessibilityIdentifier("marker\(n + 1)")
                 }
             }
-            .padding(EdgeInsets(top: 16, leading: 20, bottom: 18, trailing: 20))
+            .padding(EdgeInsets(top: 10, leading: 20, bottom: 18, trailing: 20))
         }
         .scrollIndicators(.hidden)
         .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
     }
+
+    /// Jump to a gap: without this, a few minutes without signal cannot be found in a whole night. One below the other,
+    /// so that none is off screen; many short stalls are collapsed, the long ones stay in sight.
+    @ViewBuilder private func gaps(_ list: [(at: Double, length: Double)], _ item: RecordingSummary, total: Double) -> some View {
+        let short = list.filter { $0.length < shortGap }.count
+        let collapsible = short > 3
+        let shown = list.indices.filter { !collapsible || showShortGaps || list[$0].length >= shortGap }
+        VStack(spacing: 12) {
+            Text("\(list.count) \(list.count == 1 ? "Lücke" : "Lücken") · zusammen \(Format.shared.short(sec: item.gapSeconds))")
+                .font(.headline).foregroundStyle(Palette.text)
+                .accessibilityAddTraits(.isHeader)
+            ForEach(shown, id: \.self) { n in
+                let gap = list[n]
+                Button { start = max(0, min(gap.at - window / 2, total - window)) } label: {
+                    SmallKeyLabel {
+                        Text("\(date(item, gap.at).hourMinute) Uhr · \(time(gap.length)) lang").frame(maxWidth: .infinity)
+                    }
+                }
+                .accessibilityLabel("Lücke \(n + 1) um \(date(item, gap.at).hourMinute) Uhr, \(time(gap.length)) lang")
+                .accessibilityIdentifier("gap\(n + 1)")
+            }
+            if collapsible {
+                Button { showShortGaps.toggle() } label: {
+                    SmallKeyLabel {
+                        Text(showShortGaps ? "Kurze Lücken ausblenden" : "\(short) kurze Lücken unter \(Int(shortGap)) s zeigen")
+                            .frame(maxWidth: .infinity)
+                    }
+                }
+                .accessibilityIdentifier("shortGaps")
+            }
+        }
+        .buttonStyle(KeyStyle())
+        .multilineTextAlignment(.center)
+        .padding(EdgeInsets(top: 20, leading: 20, bottom: 4, trailing: 20))
+    }
+
+    private func date(_ item: RecordingSummary, _ seconds: Double) -> Date { item.date.addingTimeInterval(seconds) }
 
     private func time(_ seconds: Double) -> String { Format.shared.short(sec: seconds) }
 

@@ -1,3 +1,4 @@
+import EkgCore
 import SwiftUI
 
 @main
@@ -42,6 +43,21 @@ struct RootView: View {
                 ListView()
                     .tabItem { Label("Aufzeichnungen", image: "TabList") }
                     .tag(Tab.list)
+            }
+            .alert("Aufzeichnung abgebrochen", isPresented: Binding(get: { model.aborted != nil }, set: { _ in }),
+                   presenting: model.aborted) { item in
+                Button("Ansehen") {
+                    model.acknowledgeAbort()
+                    model.tab = .list
+                    model.opened = [item.id]
+                }
+                Button("Schließen", role: .cancel) { model.acknowledgeAbort() }
+            } message: { item in
+                let saved = item.gapSeconds > 0
+                    ? "Die Aufzeichnung reicht vom \(item.date.full) bis \(item.end.clockTime), darin fehlen zusammen "
+                        + "\(Format.shared.short(sec: item.gapSeconds))."
+                    : "Gespeichert ist alles vom \(item.date.full) bis \(item.end.clockTime)."
+                Text("Die App wurde während der Aufzeichnung beendet. \(saved) Danach wurde nichts mehr aufgezeichnet.")
             }
         }
     }

@@ -12,6 +12,9 @@ Entscheidungen zu Dateiformat, Ablauf und Kern stehen in `karoo/docs/entscheidun
 | 23.12.2026 | Neu verbinden: iOS hält den Verbindungsversuch ohne Zeitlimit offen, die App bricht ihn nie ab | mit ausgeschaltetem Bildschirm schläft die App, nur ein offener Versuch weckt sie wieder |
 | 23.12.2026 | Ohne laufende Aufzeichnung gibt die App den Gurt im Hintergrund frei (EKG stoppen, trennen) und verbindet beim Öffnen neu | sonst bleibt der H10 an, bis die Batterie leer ist (Polar, Known Issues) |
 | 24.12.2026 | Review-Bilder: ein von Hand gestarteter CI-Lauf (`workflow_dispatch`) macht nur den Job `pictures` (zwei Abläufe, hell und dunkel, Artefakt 3 Tage) statt der langen iPhone-Tests; die Kern-Tests laufen mit. Das Ereignis gehört zur Nebenläufigkeitsgruppe | Bilder ohne Simulator am Mac, nach dem Muster von todo-apple; ein Lauf von Hand darf den Lauf zum Push nicht abbrechen |
+| 25.12.2026 | Beendet iOS die App während der Aufzeichnung, wird nicht fortgesetzt: beim nächsten Start sagt eine Meldung einmal, bis wann gespeichert wurde, und die Liste zeigt „abgebrochen“. Keine Wiederherstellung der Bluetooth-Verbindung durch iOS | Karte FA8767C8 lässt beides zu; das Fortsetzen braucht einen Umbau und lässt sich nur am Gerät prüfen |
+| 25.12.2026 | In einer geöffneten Aufzeichnung springt je Lücke eine Taste an die Stelle, wie bei den Markern | in zehn Stunden mit Fenstern von 6 s war eine Lücke nicht zu finden |
+| 25.12.2026 | Der Langlauf über eine ganze Nacht läuft in virtueller Zeit (`-night <Stunden>`, `ios/EKG/DebugNight.swift`, Test `testTenHourNight` nur mit `NIGHT=1`) | derselbe Weg durch Kern und Datei wie in echt, in Minuten statt Stunden; der einzige Simulator bleibt frei |
 | 25.12.2026 | Die App liest nie eine Zahl oder Art aus einem Anzeigetext des Kerns: Dauer, Restzeiten, Sekunden seit dem Sichern, Lückenzahl und Art der Speicherwarnung kommen getypt aus `Field`. Ganze Sätze des Kerns zeigt sie weiter unverändert an | ein geänderter Satz im Karoo-Repo hätte auf dem iPhone still Falsches gezeigt (Karte 0DB312F9) |
 | 25.12.2026 | Der Kern für das iPhone ist die Linie `brain/testflight-c0be3723` in ekg-karoo, nicht `main` (dort ist `core` umgebaut und hat keine iOS-Ziele) | Änderungen am Kern fürs iPhone setzen auf dieser Linie auf |
 
@@ -51,3 +54,12 @@ Helles Gerätegehäuse mit erhabenen Tasten, schwarze Punktanzeige, laufendes Sc
 | 24.12.2026 | „Beenden/Gespeichert“ ist das zweite Tippen auf „Stopp“; „Fertig“ ist eine gewöhnliche Taste | dann steht „gespeichert“ in der Anzeige |
 | 24.12.2026 | Jedes Ereignis einmal: Gurt weg erst nach 1 s, schlechter Kontakt erst wieder nach gutem, Speicherwarnung je Art einmal. Beispieldaten melden keinen Gurt, außer nach ihrem Aussetzer; das Freigeben des Gurts im Hintergrund ist kein Verlust | keine Dauer-Warnung, und ohne Gurt wird keiner behauptet |
 | 24.12.2026 | Streifen (Liste, Gurtwahl) und die Tab-Leiste bleiben ohne Haptik | nur die erhabenen Tasten haben einen Tastenhub |
+
+## Lücken lesbar (Abnahme zur Nacht)
+
+| Datum | Entscheidung | Grund |
+|---|---|---|
+| 26.12.2026 | Nach einem Abbruch nennen Meldung und Liste auch die Lücken davor; „alles gespeichert“ steht nur ohne Lücken da | die Meldung behauptete sonst Vollständigkeit, obwohl Stunden fehlen konnten |
+| 26.12.2026 | Lücken- und Marker-Tasten nennen die Uhrzeit, unter „x – y von z“ steht die Uhrzeit des Ausschnitts | die Zeit seit Start wurde nachts als Uhrzeit gelesen |
+| 26.12.2026 | Lücken-Tasten untereinander mit Anzahl und Summe; ab vier kurzen Lücken (unter 10 s) sind diese eingeklappt | bei vielen Lücken waren die langen nicht zu finden |
+

@@ -1,6 +1,6 @@
 #!/bin/bash
 # iPhone app E2E: own simulator, UI tests, then verify the exported files. Needs xcodegen.
-# EKG_LOOK: light (default) or dark. EKG_SHOTS_DIR, EKG_DERIVED_DATA: other folders for screenshots and build.
+# EKG_LOOK: light (default) or dark. EKG_NIGHT=1: also the ten-hour run (testTenHourNight). EKG_SHOTS_DIR, EKG_DERIVED_DATA: other folders for screenshots and build.
 # Usage: tools/ios-e2e.sh [-only-testing:EKGUITests/E2ETests/testName …]
 set -eu
 cd "$(dirname "$0")/.."
@@ -22,7 +22,7 @@ UDID=$(xcrun simctl create "EKG E2E $$" "$DEVICE" "$RUNTIME")
 trap 'xcrun simctl shutdown "$UDID" >/dev/null 2>&1 || true; xcrun simctl delete "$UDID"' EXIT
 xcrun simctl bootstatus "$UDID" -b >/dev/null # the first start takes minutes on a small machine; do not test meanwhile
 status=0
-TEST_RUNNER_LOOK="${EKG_LOOK:-light}" TEST_RUNNER_SHOTS_DIR="${EKG_SHOTS_DIR:-$ROOT/ios/build/shots}" xcodebuild test -project ios/EKG.xcodeproj -scheme EKG \
+TEST_RUNNER_NIGHT="${EKG_NIGHT:-}" TEST_RUNNER_LOOK="${EKG_LOOK:-light}" TEST_RUNNER_SHOTS_DIR="${EKG_SHOTS_DIR:-$ROOT/ios/build/shots}" xcodebuild test -project ios/EKG.xcodeproj -scheme EKG \
   -destination "id=$UDID" -derivedDataPath "${EKG_DERIVED_DATA:-ios/build/dd}" -collect-test-diagnostics never \
   -parallel-testing-enabled NO "$@" || status=$?
 
