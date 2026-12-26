@@ -15,7 +15,7 @@ enum StrapChoice: Equatable {
         }
     }
 
-    var isExample: Bool { if case .h10 = self { return false } else { return true } }
+    var isExample: Bool { Origin.companion.of(strap: name) == .sample }
 }
 
 /**
@@ -62,6 +62,7 @@ final class AppModel: ObservableObject {
     let debug = DebugOptions()
     private let defaults = UserDefaults.standard
     private var engine: EkgEngine!
+    private(set) var karoo: Karoo!
     private var replay: ReplayH10?
     private var ble: BleRadio?
     private var timer: Timer?
@@ -114,6 +115,7 @@ final class AppModel: ObservableObject {
         values.isExcludedFromBackup = true
         try? dir.setResourceValues(values)
         recordingsDir = dir
+        if !debug.strapNotes.isEmpty { debug.rewriteStrapNotes(in: dir) }
         if let path = debug.hapticLog { Haptics.record(into: path) }
         if debug.brokenFile { try? Data("broken".utf8).write(to: dir.appendingPathComponent("20261220-083000.journal")) }
 
@@ -134,6 +136,8 @@ final class AppModel: ObservableObject {
             strapName: { [unowned self] in MainActor.assumeIsolated { self.choice.name } },
             sampleRateHz: 130
         )
+        karoo = Karoo(folder: recordingsDir, freeBytes: { [dir, free = debug.freeBytes] in free ?? AppModel.freeBytes(at: dir) },
+                      onArrival: { [weak self] in self?.refreshList() })
         refreshList()
         newPaper()
         tick()
@@ -145,8 +149,11 @@ final class AppModel: ObservableObject {
     nonisolated static func now() -> Int64 { Int64(Date().timeIntervalSince1970 * 1000) }
 
     private func freeBytes() -> Int64 {
-        if let free = debug.freeBytes { return free }
-        let v = try? recordingsDir.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+        debug.freeBytes ?? AppModel.freeBytes(at: recordingsDir)
+    }
+
+    nonisolated private static func freeBytes(at dir: URL) -> Int64 {
+        let v = try? dir.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
         return v?.volumeAvailableCapacityForImportantUsage ?? Int64.max
     }
 
@@ -174,6 +181,7 @@ final class AppModel: ObservableObject {
         guard engine != nil, !resting else { return }
         replay?.pump(nowMs: AppModel.now())
         engine.tick()
+        allowKaroo()
         if inBackground { // nothing to draw; without a recording let go of the strap, or it never switches off
             if engine.activeId == nil {
                 resting = true
@@ -216,12 +224,16 @@ final class AppModel: ObservableObject {
     func setBackground(_ background: Bool) {
         guard background != inBackground else { return }
         inBackground = background
+        allowKaroo()
         if resting && !background {
             resting = false
             engine.applySettings() // connect again at once
         }
         tick()
     }
+
+    /** Recordings only come from the Karoo while the app is open and this iPhone records nothing itself. */
+    private func allowKaroo() { karoo.allow(!inBackground && engine.activeId == nil) }
 
     private func recent() -> [Int16] {
         let k = engine.recentSamples(seconds: 10)
@@ -362,7 +374,8 @@ final class AppModel: ObservableObject {
         let result: Result<[URL], Error> = await Task.detached {
             if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
             do {
-                let r = try Exporter.shared.export(journal: source, outDir: out, baseName: name)
+                let r = try Exporter.shared.export(journal: source, outDir: out, baseName: name,
+                                                   device: "iPhone-EKG", tapLabel: "Marker-Taste")
                 return .success([r.edf, r.csv, r.events, r.checksums].map { URL(fileURLWithPath: $0.path) })
             } catch {
                 return .failure(error)
@@ -397,7 +410,12 @@ extension JournalContents {
 }
 
 extension RecordingSummary {
-    /** Not from a strap: marked as such wherever its trace is shown. */
-    var isExample: Bool { strap?.hasPrefix("Beispieldaten") == true }
+    /** Stamp next to a recording that is not certainly from a strap; a real one has none. The core decides which. */
+    var stamp: String? {
+        if origin == .real { return nil }
+        return origin == .sample ? "BEISPIELDATEN" : "HERKUNFT UNBEKANNT"
+    }
+    /** Where the values came from, in words. */
+    var source: String { origin == .unknown ? "Herkunft unbekannt" : strap ?? "" }
     var date: Date { Date(timeIntervalSince1970: Double(startEpochMs) / 1000) }
 }

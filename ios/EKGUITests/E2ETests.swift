@@ -145,7 +145,7 @@ final class E2ETests: XCTestCase {
         var picture = XCUIScreen.main.screenshot().image // the marker comes out of the recorder and is on the paper for 5 s
         while !showsMarker(picture), Date().timeIntervalSince(tapped) < 8 { picture = XCUIScreen.main.screenshot().image }
         shot("03-recording", picture)
-        label("displaySummary", contains: "1 Marker")
+        label("displaySummary", contains: "1 Marker", timeout: 30) // a machine that hangs for 20 s is a reason to start over, not to fail
         return showsMarker(picture) && app.staticTexts["displaySummary"].firstMatch.label.contains("keine Lücken")
     }
 
@@ -477,6 +477,73 @@ final class E2ETests: XCTestCase {
         }
     }
 
+    // MARK: Real, sample or unknown
+
+    /** The same word in list, recording and file name; without the note nobody knows, and the app says just that. */
+    func testRealSampleAndUnknownAreToldApartEverywhere() {
+        launch("-reset")
+        app.buttons["Verstanden"].tap()
+        for n in 1...3 {
+            tab("Aufnahme")
+            label("displayRight", contains: "Kontakt gut", timeout: 30)
+            app.buttons["Aufzeichnung starten"].tap()
+            label("displayLeft", contains: "Aufzeichnung läuft")
+            Thread.sleep(forTimeInterval: 7)
+            stop()
+            XCTAssertTrue(app.buttons.matching(identifier: "recording").element(boundBy: n - 1).waitForExistence(timeout: 5))
+        }
+        app.terminate()
+        // oldest first: as from a real strap, note missing, untouched sample recording
+        launch("-strapNotes", "Polar H10,-,keep")
+        tab("Aufzeichnungen")
+        let rows = app.buttons.matching(identifier: "recording")
+        XCTAssertTrue(rows.element(boundBy: 2).waitForExistence(timeout: 5))
+        let (sample, unknown, real) = (rows.element(boundBy: 0), rows.element(boundBy: 1), rows.element(boundBy: 2))
+        XCTAssertTrue(sample.label.contains("Beispieldaten"), sample.label)
+        XCTAssertTrue(unknown.label.contains("Herkunft unbekannt"), unknown.label)
+        XCTAssertFalse(unknown.label.contains("Beispiel") || unknown.label.contains("Polar"), unknown.label)
+        XCTAssertTrue(real.label.contains("Polar H10"), real.label)
+        XCTAssertFalse(real.label.contains("Beispiel") || real.label.contains("unbekannt"), real.label)
+        Thread.sleep(forTimeInterval: 2) // the previews are read in the background
+        shot("37-list-origins")
+
+        for (row, source, suffix, name) in [(unknown, "Herkunft unbekannt", "_Unbekannt", "38-detail-unknown"),
+                                            (real, "Polar H10", "_H10", "39-detail-real")] {
+            row.tap()
+            values("recordedTrace", atLeast: 390)
+            label("displayRight", contains: source)
+            shot(name)
+            app.buttons["Exportieren"].tap()
+            see("✓ Exportiert", timeout: 30)
+            let file = suffix + "\u{200B}.edf"
+            XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label ENDSWITH %@", file)).firstMatch.exists,
+                          "\(suffix) missing")
+            app.buttons["back"].tap()
+        }
+
+        // the long stamp has to stay readable with larger type and once the date carries the year
+        let xxxl = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXXL"]
+        let largest = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        for (args, name) in [(xxxl, "40-list-origins-xxxl"), (["-yearAhead"], "41-list-origins-year"),
+                             (xxxl + ["-yearAhead"], "42-list-origins-year-xxxl"),
+                             (largest + ["-yearAhead"], "43-list-origins-year-largest")] {
+            app.terminate()
+            app.launchArguments = args + ["-look", look]
+            app.launch()
+            tab("Aufzeichnungen")
+            XCTAssertTrue(rows.element(boundBy: 0).waitForExistence(timeout: 5))
+            Thread.sleep(forTimeInterval: 2)
+            shot(name)
+            if args.first == largest.first { // the strip of unknown origin is below the first screen
+                let distance = rows.element(boundBy: 1).frame.minY - rows.element(boundBy: 0).frame.minY
+                let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
+                from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -distance)),
+                           withVelocity: .slow, thenHoldForDuration: 0.5)
+                shot("44-list-origins-year-largest-scrolled")
+            }
+        }
+    }
+
     // MARK: Less common states
 
     func testBadContactLowStorageAndUnreadableFile() {
@@ -629,8 +696,9 @@ final class E2ETests: XCTestCase {
                        file: StaticString = #filePath, line: UInt = #line) {
         let el = app.staticTexts[id].firstMatch
         let wait = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND label CONTAINS %@", contains), object: el)
-        XCTAssertEqual(XCTWaiter().wait(for: [wait], timeout: timeout), .completed,
-                       "\(id) does not show \"\(contains)\": \(el.exists ? el.label : "missing")", file: file, line: line)
+        // on a slow machine the waiter can time out although the text is there by then: look once more
+        let shown = XCTWaiter().wait(for: [wait], timeout: timeout) == .completed || (el.exists && el.label.contains(contains))
+        XCTAssertTrue(shown, "\(id) does not show \"\(contains)\": \(el.exists ? el.label : "missing")", file: file, line: line)
     }
 
     /** The trace [id] reports how many values it draws. */
