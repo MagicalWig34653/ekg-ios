@@ -33,7 +33,7 @@ struct StrapView: View {
         return DisplayPanel(left: choosing ? "Gurt wählen" : model.choice.name, right: choosing ? "" : contact.text,
                             rightColor: contact.color, big: model.battery.map { "\($0)%" } ?? "--%",
                             bigLabel: "Gurt-Akku \(model.battery.map { "\($0) %" } ?? "unbekannt")") {
-            DisplayPair(left: "Gurt-Akku", right: example ? "kein Gurt gewählt" : model.linked ? "verbunden" : "wird gesucht")
+            DisplayPair(left: "Gurt-Akku", right: example ? "kein Gurt gewählt" : model.linked ? "verbunden" : model.blocked == nil ? "wird gesucht" : "nicht verbunden")
         }
     }
 
@@ -114,15 +114,13 @@ private struct StrapList: View {
     @ViewBuilder private var h10: some View {
         switch scanner.state {
         case .off:
-            TextStrip(title: "Bluetooth ist aus.") { Text("Schalte Bluetooth im Kontrollzentrum oder in den Einstellungen ein.") }
+            reason
             retry
         case .denied:
-            TextStrip(title: "Die App darf Bluetooth nicht nutzen.") { Text("Erlaube Bluetooth für „EKG“ in den Einstellungen.") }
-            key("Einstellungen öffnen") {
-                if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
-            }
+            reason
+            SettingsKey().padding(EdgeInsets(top: 2, leading: 14, bottom: 6, trailing: 14))
         case .unsupported:
-            TextStrip(title: "Dieses Gerät hat kein Bluetooth.") { Text("Mit Beispieldaten lässt sich alles ausprobieren.") }
+            reason
         case .searching:
             TextStrip(title: "Suche läuft …") {
                 Text("Gurt anlegen und Elektroden anfeuchten, sonst schaltet er sich nicht ein.")
@@ -138,6 +136,10 @@ private struct StrapList: View {
         }
     }
 
+    @ViewBuilder private var reason: some View {
+        if let r = scanner.state.reason { TextStrip(title: r.title) { Text(r.advice) } }
+    }
+
     private var retry: some View { key("Noch einmal suchen") { scanner.start() } }
 
     private func key(_ title: String, action: @escaping () -> Void) -> some View {
@@ -149,5 +151,15 @@ private struct StrapList: View {
     private func isChosen(_ id: UUID) -> Bool {
         if case let .h10(current, _) = choice { return current == id }
         return false
+    }
+}
+
+/** To the app's page in Settings, where Bluetooth is allowed. */
+struct SettingsKey: View {
+    var body: some View {
+        Button {
+            if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+        } label: { SmallKeyLabel { Text("Einstellungen öffnen") } }
+            .buttonStyle(KeyStyle())
     }
 }

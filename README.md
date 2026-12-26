@@ -41,6 +41,7 @@ cd ekg-ios
 (cd ios && xcodegen generate && open EKG.xcodeproj)        # in Xcode ansehen
 (. tools/java-home.sh && karoo/gradlew -p . :core:test)    # Tests des Kerns
 EKG_LOOK=dark tools/ios-e2e.sh                             # Abläufe im Simulator, ohne EKG_LOOK hell
+EKG_NIGHT=1 tools/ios-e2e.sh -only-testing:EKGUITests/E2ETests/testTenHourNight   # Langlauf über 10 Stunden
 tools/transfer-test.sh                                     # Übertragen gegen den echten Server der Karoo-App
 tools/cross-e2e.sh ../ekg-karoo                            # beide Apps zusammen: Karoo im Emulator, iPhone im Simulator
 ```

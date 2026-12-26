@@ -1,6 +1,6 @@
 #!/bin/bash
 # iPhone app E2E: own simulator, UI tests, then verify the exported files. Needs xcodegen.
-# EKG_LOOK: light (default) or dark. EKG_SHOTS_DIR, EKG_DERIVED_DATA: other folders for screenshots and build.
+# EKG_LOOK: light (default) or dark. EKG_NIGHT=1: also the ten-hour run (testTenHourNight). EKG_SHOTS_DIR, EKG_DERIVED_DATA: other folders for screenshots and build.
 # Usage: tools/ios-e2e.sh [-only-testing:EKGUITests/E2ETests/testName …]
 set -eu
 cd "$(dirname "$0")/.."
@@ -39,7 +39,7 @@ run_xcodebuild() {
 }
 run_xcodebuild build-for-testing "$@"
 wait "$BOOT"
-TEST_RUNNER_LOOK="${EKG_LOOK:-light}" TEST_RUNNER_KAROO_CONTROL="$KAROO_CONTROL" TEST_RUNNER_SHOTS_DIR="${EKG_SHOTS_DIR:-$ROOT/ios/build/shots}" \
+TEST_RUNNER_NIGHT="${EKG_NIGHT:-}" TEST_RUNNER_LOOK="${EKG_LOOK:-light}" TEST_RUNNER_KAROO_CONTROL="$KAROO_CONTROL" TEST_RUNNER_SHOTS_DIR="${EKG_SHOTS_DIR:-$ROOT/ios/build/shots}" \
   run_xcodebuild test-without-building -collect-test-diagnostics never "$@" || status=$?
 
 # every export in the app's documents folder must match its checksum and be readable as EDF+

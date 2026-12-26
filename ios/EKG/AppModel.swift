@@ -29,6 +29,8 @@ final class LiveValues: ObservableObject {
     @Published fileprivate(set) var linked = false
     @Published fileprivate(set) var contact: ContactState?
     @Published fileprivate(set) var battery: Int?
+    /// Set while a chosen strap cannot be reached because of Bluetooth itself.
+    @Published fileprivate(set) var blocked: ScanState?
 }
 
 /** The app: one `EkgEngine` from the shared core, a tick and the chosen strap. All on the main thread. */
@@ -44,6 +46,7 @@ final class AppModel: ObservableObject {
     @Published private(set) var justFinished: String?
     /// The strip of [justFinished] has already fallen into the tray.
     var dropped = false
+    @Published private var seenAbort = UserDefaults.standard.string(forKey: "seenAbort")
     @Published var error: String? { didSet { if error != nil { Haptics.app.signal(.failure) } } }
 
     let live = LiveValues()
@@ -52,6 +55,8 @@ final class AppModel: ObservableObject {
     private(set) var linked: Bool { get { live.linked } set { live.linked = newValue } }
     private(set) var contact: ContactState? { get { live.contact } set { live.contact = newValue } }
     private(set) var battery: Int? { get { live.battery } set { live.battery = newValue } }
+
+    private(set) var blocked: ScanState? { get { live.blocked } set { live.blocked = newValue } }
 
     let recordingsDir: URL
     let exportDir: URL
@@ -72,6 +77,16 @@ final class AppModel: ObservableObject {
     private var keepGoing = false
     private var hapticWatch = HapticWatch()
     private var previews: [String: Preview] = [:]
+
+    /// The last recording lost its end (iOS or the user closed the app) and nobody has been told yet.
+    var aborted: RecordingSummary? {
+        recordings.first.flatMap { $0.state == .recovered && $0.id != seenAbort ? $0 : nil }
+    }
+
+    func acknowledgeAbort() {
+        seenAbort = recordings.first?.id
+        defaults.set(seenAbort, forKey: "seenAbort")
+    }
 
     var recording: Bool { field.map { $0.kind != .off } ?? false }
     var activeId: String? { engine.activeId }
@@ -104,6 +119,7 @@ final class AppModel: ObservableObject {
         if debug.reset {
             try? files.removeItem(at: dir)
             UserDefaults.standard.removePersistentDomain(forName: Bundle.main.bundleIdentifier!)
+            seenAbort = nil
         }
         try? files.createDirectory(at: dir, withIntermediateDirectories: true)
         // health data stays on the device: not in the iCloud backup
@@ -137,6 +153,15 @@ final class AppModel: ObservableObject {
         refreshList()
         newPaper()
         tick()
+        #if DEBUG
+        if debug.nightHours > 0 { // only now: the engine above would have "recovered" a half written night
+            let dir = recordingsDir, hours = debug.nightHours, stalls = debug.nightStalls
+            Task {
+                await Task.detached { DebugNight.write(into: dir, hours: hours, stalls: stalls) }.value
+                refreshList()
+            }
+        }
+        #endif
         let t = Timer(timeInterval: 0.2, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.tick() } }
         RunLoop.main.add(t, forMode: .common)
         timer = t
@@ -158,7 +183,7 @@ final class AppModel: ObservableObject {
             replay = nil
             if ble?.id != id {
                 ble?.release()
-                ble = BleRadio(id: id) { [weak self] in self?.tick() }
+                ble = BleRadio(id: id, fake: debug.bluetooth) { [weak self] in self?.tick() }
             }
             return ble!.strap
         }
@@ -190,8 +215,9 @@ final class AppModel: ObservableObject {
         let stopped = recording && f.kind == .off
         field = f
         linked = engine.linked()
-        contact = engine.contactState()
         battery = choice.isExample ? nil : ble?.strap.batteryPercent?.intValue // sample data have no strap, so no battery either
+        blocked = ble?.blocked
+        contact = blocked == nil ? engine.contactState() : nil // without Bluetooth no contact is being checked
         if f.kind != .stopArmed { keepGoing = false }
         if f.kind != .stopped { // a torn-off strip stays as it is
             let now = AppModel.now()
@@ -413,4 +439,5 @@ extension RecordingSummary {
     /** Where the values came from, in words. */
     var source: String { origin == .unknown ? "Herkunft unbekannt" : strap ?? "" }
     var date: Date { Date(timeIntervalSince1970: Double(startEpochMs) / 1000) }
+    var end: Date { date.addingTimeInterval(durationSec) }
 }

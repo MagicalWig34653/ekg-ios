@@ -17,6 +17,8 @@ struct DebugOptions {
     var brokenFile = false
     var look: ColorScheme?
     var hapticLog: String?
+    var nightHours = 0
+    var nightStalls = 0
     /// Stands in for the camera: whatever text is in this file is the QR code in front of it.
     var cameraFile: String?
     var cameraDenied = false
@@ -39,6 +41,8 @@ struct DebugOptions {
         freeBytes = value("-freeMB").flatMap(Int64.init).map { $0 * 1_000_000 }
         brokenFile = args.contains("-brokenFile")
         hapticLog = value("-hapticLog")
+        nightHours = value("-night").flatMap(Int.init) ?? 0 // a whole night as one finished recording
+        nightStalls = value("-stalls").flatMap(Int.init) ?? 0 // short stalls on top of the outages of that night
         cameraFile = value("-cameraFile")
         cameraDenied = args.contains("-cameraDenied")
         karooFails = value("-karooFails")?.split(separator: ",").compactMap { TransferError(rawValue: String($0)) } ?? []
