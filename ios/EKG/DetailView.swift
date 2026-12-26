@@ -299,6 +299,8 @@ private struct SidewaysSwipe: UIViewRepresentable {
 
         func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
             guard let pan = gesture as? UIPanGestureRecognizer else { return true }
+            // a finger coming from the left edge means "back"
+            if pan.location(in: nil).x - pan.translation(in: nil).x < 30 { return false }
             let velocity = pan.velocity(in: pan.view)
             return abs(velocity.x) > abs(velocity.y)
         }
