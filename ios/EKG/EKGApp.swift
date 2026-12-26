@@ -19,7 +19,7 @@ struct EKGApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RootView().environmentObject(model).environmentObject(model.live)
+            RootView().environmentObject(model).environmentObject(model.live).environmentObject(model.karoo)
                 .preferredColorScheme(model.debug.look) // nil outside the UI tests: the system decides
         }
         .onChange(of: phase) { _, next in

@@ -358,6 +358,15 @@ extension Date {
         return format(calendar.isDate(self, equalTo: now, toGranularity: .year) ? "d.M. · HH:mm" : "d.M.yyyy · HH:mm")
     }
 
+    /** `24.12.2026` */
+    var day: String { format("d.M.yyyy") }
+
+    /** `heute 11:20`, `gestern 19:12`, `22.12. 18:05` */
+    var moment: String {
+        if Calendar.current.isDateInYesterday(self) { return "gestern " + format("HH:mm") }
+        return short.replacingOccurrences(of: " · ", with: " ").replacingOccurrences(of: "Heute", with: "heute")
+    }
+
     private static let yearAhead = DebugOptions().yearAhead
     private static var displayNow: Date { yearAhead ? Date.now.addingTimeInterval(366 * 86400) : .now }
 
