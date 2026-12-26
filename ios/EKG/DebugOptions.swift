@@ -17,12 +17,17 @@ struct DebugOptions {
     var brokenFile = false
     var look: ColorScheme?
     var hapticLog: String?
+    var noPermissionPrompt = false
+    var activityRefused = false
+    var activityEndsAfter: Double?
     /// Stands in for the camera: whatever text is in this file is the QR code in front of it.
     var cameraFile: String?
     var cameraDenied = false
     /// Why nothing comes from the Karoo, one after the other.
     var karooFails: [TransferError] = []
     var strapNotes: [String] = []
+    var strapAwayFile: String?
+    var warningRefusedOnce = false
     var yearAhead = false
 
     init() {
@@ -39,6 +44,9 @@ struct DebugOptions {
         freeBytes = value("-freeMB").flatMap(Int64.init).map { $0 * 1_000_000 }
         brokenFile = args.contains("-brokenFile")
         hapticLog = value("-hapticLog")
+        noPermissionPrompt = args.contains("-noPermissionPrompt")
+        activityRefused = args.contains("-activityRefused")
+        activityEndsAfter = value("-activityEndsAfter").flatMap(Double.init)
         cameraFile = value("-cameraFile")
         cameraDenied = args.contains("-cameraDenied")
         karooFails = value("-karooFails")?.split(separator: ",").compactMap { TransferError(rawValue: String($0)) } ?? []
@@ -46,12 +54,18 @@ struct DebugOptions {
         strapNotes = value("-strapNotes")?.components(separatedBy: ",") ?? []
         yearAhead = args.contains("-yearAhead") // the list shows dates as a year from now: with the year
         look = value("-look").map { $0 == "dark" ? .dark : .light }
+        // "-strapAwayWhile path": the strap is gone as long as this file exists; the UI test decides when and how long
+        strapAwayFile = value("-strapAwayWhile")
+        warningRefusedOnce = args.contains("-warningRefusedOnce")
         // "-outage 6-18": the strap is gone during these seconds after the start
         if let parts = value("-outage")?.split(separator: "-").compactMap({ Int64($0) }), parts.count == 2 {
             outages = [KotlinLongRange(start: parts[0] * 1000, endInclusive: parts[1] * 1000)]
         }
         #endif
     }
+
+    /** Nothing arrives from the replayed strap, as when it is out of range. */
+    var strapIsAway: Bool { strapAwayFile.map(FileManager.default.fileExists(atPath:)) ?? false }
 
     /** The simulator has no strap and no failing write: the UI tests put the notes there themselves. */
     func rewriteStrapNotes(in dir: URL) {

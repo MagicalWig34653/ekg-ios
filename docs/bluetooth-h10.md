@@ -20,12 +20,14 @@ August 2024, `documentation/KnownIssues.md`, iOS-Quelltext unter `sources/iOS/io
 | Suche | Schon verbundene Gurte senden keine Werbung mehr | der eigene, verbundene Gurt fehlte in der Suche („Kein Gurt gefunden“) | verbundene Gurte stehen sofort in der Liste |
 | Suche nach Bluetooth an | | Seite blieb auf „Bluetooth ist aus“, obwohl gesucht wurde | zeigt „Suche läuft …“ |
 | Bildschirm aus | Hintergrundart `bluetooth-central` | gesetzt | unverändert; die App zeichnet dann nichts mehr und spart Strom |
+| Puls (24.12.2026) | Standard-Herzfrequenzdienst 180D, Messwert 2A37, ohne Koppeln | nicht gelesen | gleich beim Verbinden abonniert; fehlt er oder schlägt das Abo fehl, läuft das EKG ohne Puls weiter |
 
 ## Am Gurt zu prüfen
 
 1. Suche, Verbinden, eventuelles Koppeln-Fenster.
 2. Aufnahme über 10 Minuten mit ausgeschaltetem Bildschirm, danach Lücken im Detail ansehen.
 3. Während der Aufnahme weggehen, bis das Signal weg ist, und zurückkommen: Verbindet sich der Gurt bei ausgeschaltetem Bildschirm selbst?
+4. Puls: kommt er an, passt er zum gefühlten Puls, und läuft er nach dem Wiederverbinden weiter?
 
 ## Bekannte Grenzen
 

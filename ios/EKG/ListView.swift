@@ -87,7 +87,7 @@ private struct RecordingStrip: View {
     @State private var falling = false
 
     var body: some View {
-        let status = Status(item, active: item.id == model.activeId)
+        let status = Status(item, active: item.id == model.runningId)
         let text = !karoo.ids.contains(item.id) ? status.text
             : "vom Karoo · " + (karoo.justArrived.contains(item.id)
                 ? status.text.replacingOccurrences(of: Status.notExported, with: "gerade angekommen") : status.text)

@@ -226,6 +226,8 @@ struct DisplayPanel<Bottom: View>: View {
     var rightColor = Palette.displayText
     let big: String
     var bigLabel: String?
+    /// Next to the running time; "--" while the strap sends none.
+    var pulse: String?
     @ViewBuilder var bottom: Bottom
 
     var body: some View {
@@ -236,11 +238,27 @@ struct DisplayPanel<Bottom: View>: View {
                 Text(right).foregroundStyle(rightColor).accessibilityIdentifier("displayRight")
             }
             .displayLine()
-            Text(big).font(.dots).tracking(-2.6).foregroundStyle(Palette.displayText)
-                .fixedSize().frame(height: 52)
-                .padding(EdgeInsets(top: 6, leading: -2, bottom: 8, trailing: 0))
-                .accessibilityLabel(bigLabel ?? big)
-                .accessibilityIdentifier("displayBig")
+            HStack(alignment: .lastTextBaseline, spacing: 8) {
+                Text(big).font(.dots).tracking(-2.6).foregroundStyle(Palette.displayText)
+                    .fixedSize()
+                    .accessibilityLabel(bigLabel ?? big)
+                    .accessibilityIdentifier("displayBig")
+                Spacer(minLength: 0)
+                if let pulse {
+                    HStack(alignment: .lastTextBaseline, spacing: 5) {
+                        Text("Puls").font(.display).foregroundStyle(Palette.displayMuted)
+                            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+                        Text(pulse).font(.custom("Doto-Black", fixedSize: 36)).foregroundStyle(Palette.displayText)
+                    }
+                    .fixedSize()
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(pulse == "--" ? "Puls unbekannt" : "Puls \(pulse)")
+                    .accessibilityAddTraits(.isStaticText)
+                    .accessibilityIdentifier("displayPulse")
+                }
+            }
+            .frame(height: 52)
+            .padding(EdgeInsets(top: 6, leading: -2, bottom: 8, trailing: 0))
             bottom.displayLine()
         }
         .padding(EdgeInsets(top: 13, leading: 16, bottom: 12, trailing: 16))

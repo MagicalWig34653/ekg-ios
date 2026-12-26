@@ -15,7 +15,7 @@ struct DetailView: View {
 
     private let window = 6.0
     private var item: RecordingSummary? { model.recordings.first { $0.id == id } }
-    private var active: Bool { id == model.activeId }
+    private var active: Bool { id == model.runningId }
 
     var body: some View {
         ScrollView {
@@ -214,7 +214,8 @@ struct DetailView: View {
             } else if item.state != .unreadable {
                 Button { export(item) } label: { MainKeyLabel(title: "Exportieren") { symbol("square.and.arrow.down") } }
                     .accessibilityLabel("Exportieren")
-                explain("Als EDF+ und CSV", "Vier Dateien mit Prüfsumme, zum Teilen und in der Dateien-App.")
+                explain("Als EDF+ und CSV", "Vier Dateien mit Prüfsumme, zum Teilen und in der Dateien-App."
+                        + (id == model.stoppedId ? " Danach geht „Weiter aufzeichnen“ nicht mehr." : ""))
             }
         }
         .buttonStyle(KeyStyle(orange: true, radius: 54))

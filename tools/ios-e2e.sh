@@ -37,10 +37,22 @@ run_xcodebuild() {
   xcodebuild "$@" -project ios/EKG.xcodeproj -scheme EKG -destination "id=$UDID" \
     -derivedDataPath "${EKG_DERIVED_DATA:-ios/build/dd}" -parallel-testing-enabled NO
 }
+ui_tests() {
+  TEST_RUNNER_LOOK="${EKG_LOOK:-light}" TEST_RUNNER_KAROO_CONTROL="$KAROO_CONTROL" TEST_RUNNER_SHOTS_DIR="${EKG_SHOTS_DIR:-$ROOT/ios/build/shots}" \
+    run_xcodebuild test-without-building -collect-test-diagnostics never "$@" || status=$?
+}
 run_xcodebuild build-for-testing "$@"
 wait "$BOOT"
-TEST_RUNNER_LOOK="${EKG_LOOK:-light}" TEST_RUNNER_KAROO_CONTROL="$KAROO_CONTROL" TEST_RUNNER_SHOTS_DIR="${EKG_SHOTS_DIR:-$ROOT/ios/build/shots}" \
-  run_xcodebuild test-without-building -collect-test-diagnostics never "$@" || status=$?
+if [ "$#" -gt 0 ]; then
+  ui_tests "$@"
+else
+  # iOS asks about notifications once per installation: the flow that says no runs first, then the app is removed
+  DENIED=EKGUITests/E2ETests/testLockScreenShowsTheRecordingAndItsKeysWork
+  ui_tests -only-testing:$DENIED
+  xcrun simctl boot "$UDID" >/dev/null 2>&1 || true
+  xcrun simctl uninstall "$UDID" de.linolaske.ekg
+  ui_tests -skip-testing:$DENIED
+fi
 
 # every export in the app's documents folder must match its checksum and be readable as EDF+
 xcrun simctl boot "$UDID" >/dev/null 2>&1 || true
@@ -76,5 +88,12 @@ print("App icon looks:", ", ".join(sorted(looks)))
 sys.exit(not {"standard", "UIAppearanceDark", "ISAppearanceTintable"} <= looks)' || status=1
 else
   echo "App not installed"; status=1
+fi
+# after a failure the app's and the intent service's log goes next to the screenshots: a key of the lock screen that
+# did nothing can only be explained with it
+if [ "$status" -ne 0 ]; then
+  mkdir -p "${EKG_SHOTS_DIR:-$ROOT/ios/build/shots}"
+  xcrun simctl spawn "$UDID" log show --style compact --last 1h --predicate 'process == "EKG" OR process == "linkd"' \
+    >"${EKG_SHOTS_DIR:-$ROOT/ios/build/shots}/app-log-${EKG_LOOK:-light}.txt" 2>&1 || true
 fi
 exit $status

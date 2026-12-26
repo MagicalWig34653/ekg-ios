@@ -6,7 +6,7 @@ import XCTest
  * A run is either light or dark (LOOK); the screenshots go to SHOTS_DIR/<look>.
  */
 final class E2ETests: XCTestCase {
-    private var app = XCUIApplication()
+    var app = XCUIApplication()
     private let hapticLog = NSTemporaryDirectory() + "haptics.log"
     private let look = ProcessInfo.processInfo.environment["LOOK"] ?? "light"
 
@@ -560,9 +560,11 @@ final class E2ETests: XCTestCase {
 
     // MARK: Helpers
 
-    private func launch(_ args: String...) {
-        app = XCUIApplication()
-        app.launchArguments = args + ["-look", look]
+    func launch(_ args: String...) { launch(args) }
+
+    func launch(_ args: [String]) {
+        // only the tests of the lock screen want the system's notification question
+        app.launchArguments = args + ["-look", look] + (args.contains("-askNotifications") ? [] : ["-noPermissionPrompt"])
         app.launch()
     }
 
@@ -577,7 +579,7 @@ final class E2ETests: XCTestCase {
         XCTAssertEqual(haptics(), expected, file: file, line: line)
     }
 
-    private func background(seconds: TimeInterval) {
+    func background(seconds: TimeInterval) {
         XCUIDevice.shared.press(.home)
         let left = XCTNSPredicateExpectation(predicate: NSPredicate { [app] _, _ in app.state != .runningForeground }, object: nil)
         XCTAssertEqual(XCTWaiter().wait(for: [left], timeout: 30), .completed, "the app is still in front")
@@ -585,15 +587,20 @@ final class E2ETests: XCTestCase {
         app.activate()
     }
 
-    private func tab(_ name: String) {
+    func tab(_ name: String) {
         app.tabBars.buttons[name].tap()
     }
 
     /** Tap Stopp twice, then "Fertig": the list opens with the new strip. */
-    private func stop() {
-        app.buttons["Stopp"].tap()
-        app.buttons["Stopp bestätigen"].tap()
-        app.buttons["Fertig"].tap()
+    func stop() {
+        // the question is open for 5 s, and a busy CI simulator has taken longer than that for the second tap: ask again
+        let done = app.buttons["Fertig"]
+        for _ in 1...3 where !done.exists {
+            if app.buttons["Stopp"].exists { app.buttons["Stopp"].tap() }
+            if app.buttons["Stopp bestätigen"].exists { app.buttons["Stopp bestätigen"].tap() }
+            _ = done.waitForExistence(timeout: 5)
+        }
+        done.tap()
         XCTAssertTrue(app.buttons["recording"].firstMatch.waitForExistence(timeout: 5))
     }
 
@@ -610,7 +617,7 @@ final class E2ETests: XCTestCase {
                        "battery without a strap", file: file, line: line)
     }
 
-    private func see(_ text: String, contains: Bool = false, timeout: TimeInterval = 10,
+    func see(_ text: String, contains: Bool = false, timeout: TimeInterval = 10,
                      file: StaticString = #filePath, line: UInt = #line) {
         let el = contains
             ? app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
@@ -624,12 +631,12 @@ final class E2ETests: XCTestCase {
         XCTAssertTrue(el.waitForExistence(timeout: 3), "nothing reads like \"\(pattern)\"", file: file, line: line)
     }
 
-    private func gone(_ text: String, file: StaticString = #filePath, line: UInt = #line) {
+    func gone(_ text: String, file: StaticString = #filePath, line: UInt = #line) {
         let el = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
         XCTAssertTrue(el.waitForNonExistence(timeout: 5), "\"\(text)\" must go away", file: file, line: line)
     }
 
-    private func label(_ id: String, contains: String, timeout: TimeInterval = 10,
+    func label(_ id: String, contains: String, timeout: TimeInterval = 10,
                        file: StaticString = #filePath, line: UInt = #line) {
         let el = app.staticTexts[id].firstMatch
         let wait = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND label CONTAINS %@", contains), object: el)
@@ -647,12 +654,15 @@ final class E2ETests: XCTestCase {
     }
 
     /** Screenshot in the look of this run; also proves that the app really is light or dark. */
-    private func shot(_ name: String, _ picture: UIImage? = nil) {
+    /** A system screen (lock screen, island) keeps its own colours, whatever the app's look. */
+    func systemShot(_ name: String) { shot(name, XCUIScreen.main.screenshot().image, checkLook: false) }
+
+    func shot(_ name: String, _ picture: UIImage? = nil, checkLook: Bool = true) {
         guard let dir = ProcessInfo.processInfo.environment["SHOTS_DIR"] else { return }
         let url = URL(fileURLWithPath: dir).appendingPathComponent(look)
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         let image = picture ?? XCUIScreen.main.screenshot().image
-        XCTAssertEqual(isDark(image), look == "dark", "\(name): image is not \(look)")
+        if checkLook { XCTAssertEqual(isDark(image), look == "dark", "\(name): image is not \(look)") }
         XCTAssertNoThrow(try image.pngData()?.write(to: url.appendingPathComponent("\(name).png")))
     }
 
