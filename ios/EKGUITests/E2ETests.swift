@@ -475,7 +475,13 @@ final class E2ETests: XCTestCase {
             XCTAssertTrue(rows.element(boundBy: 0).waitForExistence(timeout: 5))
             Thread.sleep(forTimeInterval: 2)
             shot(name)
-            if args.first == largest.first { app.swipeUp(); shot("44-list-origins-year-largest-scrolled") }
+            if args.first == largest.first { // the strip of unknown origin is below the first screen
+                let distance = rows.element(boundBy: 1).frame.minY - rows.element(boundBy: 0).frame.minY
+                let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
+                from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -distance)),
+                           withVelocity: .slow, thenHoldForDuration: 0.5)
+                shot("44-list-origins-year-largest-scrolled")
+            }
         }
     }
 
