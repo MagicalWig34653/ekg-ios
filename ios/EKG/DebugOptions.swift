@@ -17,6 +17,7 @@ struct DebugOptions {
     var look: ColorScheme?
     var hapticLog: String?
     var nightHours = 0
+    var strapNotes: [String] = []
 
     init() {
         #if DEBUG
@@ -33,11 +34,23 @@ struct DebugOptions {
         brokenFile = args.contains("-brokenFile")
         hapticLog = value("-hapticLog")
         nightHours = value("-night").flatMap(Int.init) ?? 0 // a whole night as one finished recording
+        // "-strapNotes Polar H10,-,keep": the notes next to the recordings, oldest first ("-" removes one)
+        strapNotes = value("-strapNotes")?.components(separatedBy: ",") ?? []
         look = value("-look").map { $0 == "dark" ? .dark : .light }
         // "-outage 6-18": the strap is gone during these seconds after the start
         if let parts = value("-outage")?.split(separator: "-").compactMap({ Int64($0) }), parts.count == 2 {
             outages = [KotlinLongRange(start: parts[0] * 1000, endInclusive: parts[1] * 1000)]
         }
         #endif
+    }
+
+    /** The simulator has no strap and no failing write: the UI tests put the notes there themselves. */
+    func rewriteStrapNotes(in dir: URL) {
+        let journals = ((try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? [])
+            .filter { $0.hasSuffix(".journal") }.sorted()
+        for (journal, note) in zip(journals, strapNotes) where note != "keep" {
+            let file = dir.appendingPathComponent(journal + ".strap")
+            if note == "-" { try? FileManager.default.removeItem(at: file) } else { try? Data(note.utf8).write(to: file) }
+        }
     }
 }

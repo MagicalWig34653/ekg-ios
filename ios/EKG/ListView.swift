@@ -63,7 +63,7 @@ private struct RecordingStrip: View {
         PaperStrip {
             Ends {
                 Text(item.id == model.justFinished ? "Gerade eben" : item.date.short).font(.paper(16, bold: true, relativeTo: .callout))
-                if item.isExample { StampLabel(text: "BEISPIELDATEN") }
+                if let stamp = item.stamp { StampLabel(text: stamp) }
             } trailing: {
                 Text(status.duration).font(.paper(14))
             }
@@ -95,7 +95,7 @@ private struct RecordingStrip: View {
             withAnimation(.timingCurve(0.2, 1.2, 0.4, 1, duration: 0.6)) { falling = false }
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel([item.date.full, status.spokenDuration, item.strap ?? "Gurt unbekannt", status.text,
+        .accessibilityLabel([item.date.full, status.spokenDuration, item.source, status.text,
                              "\(item.markerCount) Marker"].joined(separator: ", "))
     }
 }

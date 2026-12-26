@@ -85,7 +85,7 @@ struct DetailView: View {
     private func display(_ item: RecordingSummary) -> some View {
         let status = Status(item, active: active)
         let gaps = item.gapSeconds > 0 ? "Lücken \(Format.shared.short(sec: item.gapSeconds))" : "keine Lücken"
-        return DisplayPanel(left: item.date.full, right: item.strap ?? "", big: status.duration, bigLabel: status.spokenDuration) {
+        return DisplayPanel(left: item.date.full, right: item.source, big: status.duration, bigLabel: status.spokenDuration) {
             DisplayPair(left: Format.shared.bytes(n: item.sizeBytes),
                         right: item.state == .unreadable ? "nicht lesbar" : "\(gaps) · \(item.markerCount) Marker")
         }
@@ -144,7 +144,7 @@ struct DetailView: View {
 
     private func paper(_ c: JournalContents, _ item: RecordingSummary, _ slots: Int) -> PaperContent {
         var paper = c.paper(from: Int(start * Double(c.sampleRateHz)), slots: slots)
-        if item.isExample { paper.stamp = item.strap?.uppercased() }
+        paper.stamp = item.origin == .sample ? item.strap?.uppercased() : item.stamp
         return paper
     }
 
