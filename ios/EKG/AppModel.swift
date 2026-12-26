@@ -240,6 +240,8 @@ final class AppModel: ObservableObject {
     /// A key on the lock screen or in the island: the same recording, and the same two taps to stop.
     func remote(_ command: RecordingRemote.Command) async {
         tick() // the app may have been asleep: first the current state
+        // tells a key that never reached the app from one that did and only the display stayed behind
+        defer { NSLog("lock screen key %@: stage %@, markers %d", "\(command)", "\(stage)", Int(field?.markerCount ?? 0)) }
         if stage == .running || stage == .asking {
             switch command {
             case .marker: marker()

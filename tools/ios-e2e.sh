@@ -81,4 +81,11 @@ sys.exit(not {"standard", "UIAppearanceDark", "ISAppearanceTintable"} <= looks)'
 else
   echo "App not installed"; status=1
 fi
+# after a failure the app's and the intent service's log goes next to the screenshots: a key of the lock screen that
+# did nothing can only be explained with it
+if [ "$status" -ne 0 ]; then
+  mkdir -p "${EKG_SHOTS_DIR:-$ROOT/ios/build/shots}"
+  xcrun simctl spawn "$UDID" log show --style compact --last 1h --predicate 'process == "EKG" OR process == "linkd"' \
+    >"${EKG_SHOTS_DIR:-$ROOT/ios/build/shots}/app-log-${EKG_LOOK:-light}.txt" 2>&1 || true
+fi
 exit $status
