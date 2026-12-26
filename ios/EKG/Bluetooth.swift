@@ -9,6 +9,7 @@ import UIKit
  */
 final class BleRadio: NSObject, H10Radio, CBCentralManagerDelegate, CBPeripheralDelegate {
     let id: UUID
+    private let fake: String?
     private(set) lazy var strap = H10Strap(radio: self)
     private let onData: @MainActor () -> Void
     private var central: CBCentralManager?
@@ -26,16 +27,24 @@ final class BleRadio: NSObject, H10Radio, CBCentralManagerDelegate, CBPeripheral
     private static let batteryService = CBUUID(string: "180F")
     private static let batteryLevel = CBUUID(string: "2A19")
 
-    init(id: UUID, onData: @escaping @MainActor () -> Void) {
+    init(id: UUID, fake: String?, onData: @escaping @MainActor () -> Void) {
         self.id = id
+        self.fake = fake
         self.onData = onData
         super.init()
+    }
+
+    /// Why no strap can be reached at all; nil while Bluetooth is usable or its state is still unknown.
+    var blocked: ScanState? {
+        if let fake { return ScanState.blocked(fake) }
+        return central.flatMap { ScanState.blocked($0.state) }
     }
 
     // MARK: H10Radio
 
     func open() -> Bool {
         wanted = true
+        if fake != nil && blocked != nil { return false }
         if central == nil { central = CBCentralManager(delegate: self, queue: .main) }
         switch central!.state {
         case .poweredOn: connect()
@@ -237,6 +246,34 @@ final class BleRadio: NSObject, H10Radio, CBCentralManagerDelegate, CBPeripheral
 
 enum ScanState: Equatable {
     case off, denied, unsupported, searching, nothingFound, found
+
+    static func blocked(_ state: CBManagerState) -> ScanState? {
+        switch state {
+        case .poweredOff: return .off
+        case .unauthorized: return .denied
+        case .unsupported: return .unsupported
+        default: return nil
+        }
+    }
+
+    /// Debug build only (launch argument -bt).
+    static func blocked(_ fake: String) -> ScanState? {
+        fake == "off" ? .off : fake == "denied" ? .denied : nil
+    }
+
+    /// Why Bluetooth cannot be used, in the same words on the recorder and in the strap choice; `short` is for the display.
+    var reason: (short: String, title: String, advice: String)? {
+        switch self {
+        case .off:
+            return ("Bluetooth ist aus", "Bluetooth ist aus.", "Schalte Bluetooth im Kontrollzentrum oder in den Einstellungen ein.")
+        case .denied:
+            return ("Bluetooth nicht erlaubt", "Die App darf Bluetooth nicht nutzen.", "Erlaube Bluetooth für „EKG“ in den Einstellungen.")
+        case .unsupported:
+            return ("kein Bluetooth", "Dieses Gerät hat kein Bluetooth.", "Mit Beispieldaten lässt sich alles ausprobieren.")
+        case .searching, .nothingFound, .found:
+            return nil
+        }
+    }
 }
 
 struct FoundStrap: Identifiable, Equatable {
@@ -287,10 +324,7 @@ final class StrapScanner: NSObject, ObservableObject, CBCentralManagerDelegate {
                 guard !Task.isCancelled, let self, self.straps.isEmpty else { return }
                 self.state = .nothingFound
             }
-        case .poweredOff: state = .off
-        case .unauthorized: state = .denied
-        case .unsupported: state = .unsupported
-        default: break
+        default: state = ScanState.blocked(central.state) ?? state
         }
     }
 
