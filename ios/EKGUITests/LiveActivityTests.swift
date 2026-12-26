@@ -52,20 +52,26 @@ extension E2ETests {
 
     /**
      * A lost strap: shown with its duration, one notification after 30 s, then back; pulse off takes the pulse away.
-     * The simulator suspends the locked app and has no strap whose packets wake it, so a key on the lock screen wakes it
-     * to see the return (on the phone every packet does).
+     * The test takes the strap away and brings it back itself, so a slow machine cannot miss either state. The simulator
+     * suspends the locked app and has no strap whose packets wake it, so a key on the lock screen wakes it to see the
+     * return (on the phone every packet does).
      */
     func testLockScreenShowsStrapLossNotifiesOnceAndCanHidePulse() {
-        launch("-reset", "-askNotifications", "-outage", "10-150")
+        let away = NSTemporaryDirectory() + "strap-away"
+        try? FileManager.default.removeItem(atPath: away)
+        addTeardownBlock { try? FileManager.default.removeItem(atPath: away) }
+        launch("-reset", "-askNotifications", "-strapAwayWhile", away)
         app.buttons["Verstanden"].tap()
         app.buttons["Aufzeichnung starten"].tap()
-        let started = Date()
         answerNotifications(allow: true)
+        label("displayRight", contains: "Kontakt gut", timeout: 60)
+        let gone = Date()
+        XCTAssertTrue(FileManager.default.createFile(atPath: away, contents: nil))
         // the locked simulator may suspend the app just as the strap drops, so the loss has to be seen before locking
         see("Kein Signal vom Gurt", contains: true, timeout: 60)
         lock()
+        onLockScreen("Puls unbekannt") // first: only the display says this, the warning has the title "Gurt verloren" too
         onLockScreen("Gurt verloren")
-        onLockScreen("Puls unbekannt")
         let notification = springboard.descendants(matching: .any)
             .matching(NSPredicate(format: "label CONTAINS %@", "Seit 30 s kein Signal")).firstMatch
         if !notification.waitForExistence(timeout: 90) {
@@ -76,10 +82,11 @@ extension E2ETests {
             systemShot("99-notification-missing")
             XCTFail("no notification about the lost strap")
         }
-        XCTAssertGreaterThan(Date().timeIntervalSince(started), 38, "the notification came too early")
+        // 30 s after the last packet, which came less than a second before the strap went
+        XCTAssertGreaterThan(Date().timeIntervalSince(gone), 28, "the notification came too early")
         allowLiveActivity()
         systemShot("45-lock-strap-lost")
-        Thread.sleep(forTimeInterval: max(0, 160 - Date().timeIntervalSince(started))) // the strap is back
+        XCTAssertNoThrow(try FileManager.default.removeItem(atPath: away)) // the strap is back
         unlock() // after minutes the locked screen has gone dark: lock again, so that the tap lands on the key
         lock()
         expectKey("Marker setzen", "no key for a marker")

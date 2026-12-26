@@ -20,6 +20,7 @@ struct DebugOptions {
     var activityRefused = false
     var activityEndsAfter: Double?
     var strapNotes: [String] = []
+    var strapAwayFile: String?
 
     init() {
         #if DEBUG
@@ -41,12 +42,17 @@ struct DebugOptions {
         // "-strapNotes Polar H10,-,keep": the notes next to the recordings, oldest first ("-" removes one)
         strapNotes = value("-strapNotes")?.components(separatedBy: ",") ?? []
         look = value("-look").map { $0 == "dark" ? .dark : .light }
+        // "-strapAwayWhile path": the strap is gone as long as this file exists; the UI test decides when and how long
+        strapAwayFile = value("-strapAwayWhile")
         // "-outage 6-18": the strap is gone during these seconds after the start
         if let parts = value("-outage")?.split(separator: "-").compactMap({ Int64($0) }), parts.count == 2 {
             outages = [KotlinLongRange(start: parts[0] * 1000, endInclusive: parts[1] * 1000)]
         }
         #endif
     }
+
+    /** Nothing arrives from the replayed strap, as when it is out of range. */
+    var strapIsAway: Bool { strapAwayFile.map(FileManager.default.fileExists(atPath:)) ?? false }
 
     /** The simulator has no strap and no failing write: the UI tests put the notes there themselves. */
     func rewriteStrapNotes(in dir: URL) {

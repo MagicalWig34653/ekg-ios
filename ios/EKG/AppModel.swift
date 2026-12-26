@@ -178,7 +178,7 @@ final class AppModel: ObservableObject {
     /** Drives replay and core; also called from every Bluetooth packet (no tick runs in the background). */
     private func tick() {
         guard engine != nil, !resting else { return }
-        replay?.pump(nowMs: AppModel.now())
+        if !debug.strapIsAway { replay?.pump(nowMs: AppModel.now()) }
         engine.tick()
         if inBackground && engine.activeId == nil { // without a recording let go of the strap, or it never switches off
             resting = true
