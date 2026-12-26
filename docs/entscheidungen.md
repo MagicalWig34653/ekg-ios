@@ -15,6 +15,11 @@ Entscheidungen zu Dateiformat, Ablauf und Kern stehen in `karoo/docs/entscheidun
 | 25.12.2026 | Die App liest nie eine Zahl oder Art aus einem Anzeigetext des Kerns: Dauer, Restzeiten, Sekunden seit dem Sichern, Lückenzahl und Art der Speicherwarnung kommen getypt aus `Field`. Ganze Sätze des Kerns zeigt sie weiter unverändert an | ein geänderter Satz im Karoo-Repo hätte auf dem iPhone still Falsches gezeigt (Karte 0DB312F9) |
 | 25.12.2026 | Der Kern für das iPhone ist die Linie `brain/testflight-c0be3723` in ekg-karoo, nicht `main` (dort ist `core` umgebaut und hat keine iOS-Ziele) | Änderungen am Kern fürs iPhone setzen auf dieser Linie auf |
 
+| 26.12.2026 | CI in drei Stufen (`tools/test_level.py`, Sammel-Job `test-scope (…)`), nachts `nightly.yml`. „Klein“ sind nur `ListView`, `RecordView`, `StrapView`, `LivePaper`, `Haptics`, `SystemHaptics` und ihre zwei Testdateien; alles andere ist voll, auch `DetailView` (Löschen), `AppModel`, `Bluetooth` (Rechte), `Paper` und `Theme` (gemeinsam genutzt) | Linos Regel vom 25.12. (Karte DCDF05FC): Kleinkram nicht eine Stunde testen, im Zweifel voll |
+| 26.12.2026 | Ein Lauf von Hand macht weiter die Review-Bilder; der volle Lauf von Hand ist `what=full` (so startet ihn auch `nightly.yml`) | ergänzt den Eintrag vom 24.12. |
+| 26.12.2026 | `tools/ios-e2e.sh` startet den Simulator, während gebaut wird, und testet erst, wenn er fertig ist | der Start allein dauerte bei GitHub rund 2,5 Minuten; „Klein“ soll höchstens 10 dauern |
+| 26.12.2026 | Die App baut keine Images, darum gibt es kein `:latest` zu schützen; ein TestFlight-Build kommt nur von einem Commit mit grünem `test-scope (full)` | Release-Regel aus dem Testumfang |
+
 ## Oberfläche „Fusion“ (ab Build 2)
 
 Helles Gerätegehäuse mit erhabenen Tasten, schwarze Punktanzeige, laufendes Schreibpapier; Aufzeichnungen liegen als abgerissene Streifen im Fach. Farben, Maße und Anordnung stehen in `ios/EKG/Theme.swift` und `ios/EKG/Paper.swift`.

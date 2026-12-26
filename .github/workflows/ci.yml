@@ -1,19 +1,54 @@
+# Three test levels (docs/entscheidungen.md): tools/test_level.py picks docs, small or full from the changed files; the
+# job `test-scope (<level>)` is the single verdict. Label `full-tests` forces full.
 name: CI
 on:
   push:
     branches: [main]
   pull_request:
-  # Manual runs take the review pictures (job "pictures") instead of the long iPhone test jobs.
+    types: [opened, synchronize, reopened, labeled]
+  # Manual runs take the review pictures (job "pictures") instead of the tests; nightly.yml asks for "full".
   workflow_dispatch:
+    inputs:
+      what:
+        description: Review pictures or the full test run
+        type: choice
+        options: [pictures, full]
+        default: pictures
 permissions:
   contents: read
 concurrency:
-  # the event is part of the group: a manual run must not cancel the push run of the same branch
-  group: ci-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: true
+  # the event is part of the group: a manual run must not cancel the push run of the same branch.
+  # Every commit on main keeps its run.
+  group: ci-${{ github.event_name }}-${{ inputs.what }}-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 jobs:
+  scope:
+    name: Select the test level
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      level: ${{ steps.select.outputs.level }}
+      looks: ${{ steps.select.outputs.looks }}
+      tests: ${{ steps.select.outputs.tests }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: ${{ github.event_name == 'push' && 0 || 2 }}
+      - run: python3 -I tools/test_level_test.py
+      - id: select
+        run: python3 -I tools/test_level.py select
+  docs:
+    name: Links and secrets
+    needs: scope
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: python3 -I tools/test_level.py docs
   core:
     name: Shared core tests
+    needs: scope
+    if: needs.scope.outputs.level == 'full'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -28,16 +63,18 @@ jobs:
       - run: karoo/gradlew -p . :core:test
   ios:
     name: iPhone E2E (${{ matrix.look }})
-    if: github.event_name != 'workflow_dispatch'
+    needs: scope
+    if: needs.scope.outputs.level != 'docs' && inputs.what != 'pictures'
     runs-on: xcode-27
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        look: [light, dark]
+        look: ${{ fromJSON(needs.scope.outputs.looks) }}
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
       EKG_LOOK: ${{ matrix.look }}
+      TESTS: ${{ needs.scope.outputs.tests }} # empty = all
     steps:
       - uses: actions/checkout@v5
         with:
@@ -47,8 +84,18 @@ jobs:
         with:
           path: ~/.konan
           key: konan-${{ runner.os }}-${{ hashFiles('build.gradle.kts') }}
+      - uses: gradle/actions/setup-gradle@v4
+      # the built core only changes with the submodule: without this every app change compiles it again
+      - uses: actions/cache@v4
+        with:
+          path: |
+            .gradle
+            karoo/core/build
+          key: core-ios-${{ runner.os }}-${{ hashFiles('build.gradle.kts', 'settings.gradle.kts', 'karoo/core/src/**', 'karoo/core/build.gradle.kts') }}
       - run: command -v xcodegen || brew install xcodegen
-      - run: tools/ios-e2e.sh
+      - run: |
+          # shellcheck disable=SC2086 # one argument per selected test
+          tools/ios-e2e.sh $TESTS
       - if: failure()
         continue-on-error: true
         uses: actions/upload-artifact@v4
@@ -58,7 +105,7 @@ jobs:
           retention-days: 3
   pictures:
     name: Review pictures (iPhone, ${{ matrix.look }})
-    if: github.event_name == 'workflow_dispatch'
+    if: inputs.what == 'pictures'
     runs-on: xcode-27
     timeout-minutes: 60
     strategy:
@@ -77,8 +124,16 @@ jobs:
         with:
           path: ~/.konan
           key: konan-${{ runner.os }}-${{ hashFiles('build.gradle.kts') }}
+      - uses: gradle/actions/setup-gradle@v4
+      # the built core only changes with the submodule: without this every app change compiles it again
+      - uses: actions/cache@v4
+        with:
+          path: |
+            .gradle
+            karoo/core/build
+          key: core-ios-${{ runner.os }}-${{ hashFiles('build.gradle.kts', 'settings.gradle.kts', 'karoo/core/src/**', 'karoo/core/build.gradle.kts') }}
       - run: command -v xcodegen || brew install xcodegen
-      # the flows that pass through the main views; the full set runs on pushes and pull requests
+      # the flows that pass through the main views; the full set runs in full level runs
       - run: >
           tools/ios-e2e.sh
           -only-testing:EKGUITests/E2ETests/testFirstStartRecordListExportDelete
@@ -91,3 +146,15 @@ jobs:
           path: ios/build/shots
           retention-days: 3
           if-no-files-found: error
+  test-scope:
+    name: test-scope (${{ needs.scope.outputs.level || 'unknown' }})
+    needs: [scope, docs, core, ios]
+    if: always() && inputs.what != 'pictures'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - name: Every job needed for this level succeeded
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: python3 -I tools/test_level.py gate
