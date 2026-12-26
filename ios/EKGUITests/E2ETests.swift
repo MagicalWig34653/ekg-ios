@@ -149,6 +149,56 @@ final class E2ETests: XCTestCase {
         return showsMarker(picture) && app.staticTexts["displaySummary"].firstMatch.label.contains("keine Lücken")
     }
 
+    /**
+     * A finger that goes up on the recorded curve scrolls the page, however fast it moves; sideways it pages. A drag
+     * gesture on the curve once kept slow and very fast swipes from scrolling.
+     */
+    func testSwipeUpOnTheRecordedTraceAlwaysScrolls() {
+        launch("-reset")
+        app.buttons["Verstanden"].tap()
+        label("displayRight", contains: "Kontakt gut", timeout: 30)
+        app.buttons["Aufzeichnung starten"].tap()
+        label("displayLeft", contains: "Aufzeichnung läuft")
+        Thread.sleep(forTimeInterval: 8) // more than one 6 s window
+        app.buttons["Marker setzen"].tap()
+        stop()
+
+        let row = app.buttons["recording"]
+        let trace = app.descendants(matching: .any)["recordedTrace"].firstMatch
+        func open() {
+            launch() // the page stands at its top
+            app.tabBars.buttons["Aufzeichnungen"].tap()
+            row.tap()
+            XCTAssertTrue(trace.waitForExistence(timeout: 5))
+        }
+        // the last one is a flick whose first movement is already long
+        let speeds: [(String, XCUIGestureVelocity)] = [("slow", .slow), ("default", .default), ("fast", .fast), ("flick", 6000)]
+        var stuck: [String] = []
+        for (speed, velocity) in speeds {
+            open()
+            let top = trace.frame.minY
+            trace.swipeUp(velocity: velocity)
+            if top - trace.frame.minY < 50 { stuck.append(speed) }
+            label("windowLabel", contains: "0:00 –") // going up does not page
+        }
+        XCTAssertEqual(stuck, [], "the page did not scroll")
+
+        open()
+        shot("53-detail-top")
+        trace.swipeUp(velocity: .slow)
+        shot("54-detail-scrolled-from-the-curve")
+        trace.swipeLeft(velocity: .slow)
+        let windowLabel = app.staticTexts["windowLabel"]
+        XCTAssertFalse(windowLabel.label.hasPrefix("0:00"), "a slow finger going left does not page")
+        trace.swipeRight(velocity: .slow)
+        label("windowLabel", contains: "0:00 –")
+        // back from the left edge, at the height of the curve
+        let height = CGVector(dx: 0, dy: trace.frame.midY / app.frame.height)
+        app.coordinate(withNormalizedOffset: height)
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: height.dy)))
+        XCTAssertTrue(row.waitForExistence(timeout: 5), "swiping back from the edge on the curve does not work")
+    }
+
     // MARK: Tab bar
 
     /** Apple's tab bar is the only way between the two screens, and switching during a recording loses nothing. */
