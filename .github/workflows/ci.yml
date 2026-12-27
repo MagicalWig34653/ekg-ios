@@ -148,13 +148,16 @@ jobs:
             karoo/core/build
           key: core-ios-${{ runner.os }}-${{ hashFiles('build.gradle.kts', 'settings.gradle.kts', 'karoo/core/src/**', 'karoo/core/build.gradle.kts') }}
       - run: command -v xcodegen || brew install xcodegen
-      # the flows that pass through the main views; the full set runs in full level runs
+      # the flows that pass through the main views and leave reports, and the report checks; the full set runs in full level runs
       - run: >
           tools/ios-e2e.sh
           -only-testing:EKGUITests/E2ETests/testFirstStartRecordListExportDelete
           -only-testing:EKGUITests/E2ETests/testEmptyListAndStrapChoice
           -only-testing:EKGUITests/E2ETests/testRecorderSaysWhyTheStrapCannotBeReached
           -only-testing:EKGUITests/E2ETests/testRealSampleAndUnknownAreToldApartEverywhere
+          -only-testing:EKGUITests/E2ETests/testBadContactLowStorageAndUnreadableFile
+          -only-testing:EKGUITests/E2ETests/testLargestTypeSizeKeepsEverythingReachable
+          -only-testing:EKGUITests/ReportTests
       - if: always()
         uses: actions/upload-artifact@v4
         with:
