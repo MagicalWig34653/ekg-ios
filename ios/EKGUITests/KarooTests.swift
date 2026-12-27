@@ -60,7 +60,7 @@ final class KarooTests: XCTestCase {
         shot("56-paired")
         app.buttons["Schließen"].tap()
 
-        // a ride on the Karoo: it does not answer; afterwards the new recording comes without a tap
+        // a ride on the Karoo: nothing comes, said calmly; afterwards the new recording comes without a tap
         try karoo("ride on")
         app.buttons["karooKey"].tap()
         label("displayRight", "antwortet nicht", timeout: 40) // instead of "gekoppelt", as drawn

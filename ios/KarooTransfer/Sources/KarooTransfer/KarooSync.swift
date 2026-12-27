@@ -54,6 +54,9 @@ public actor KarooSync {
     private let store: PairingStore
     private let name: String
     private let interval: TimeInterval
+    private let patience: TimeInterval
+    /// So long after a start a Karoo that does not answer is asked again and nothing is said.
+    private var quietUntil = Date.distantPast
     private let freeBytes: @Sendable () -> Int64
     private let check: @Sendable (URL) throws -> Void
     private let onState: @Sendable (State) -> Void
@@ -68,16 +71,18 @@ public actor KarooSync {
 
     /**
      * - Parameters:
+     *   - patience: see `quietUntil`. Right after pairing the Karoo may need a moment, or Bonjour its new address.
      *   - check: throws if the file is no complete recording.
      *   - onArrival: a recording is there; called with its id.
      */
-    public init(folder: URL, store: PairingStore = KeychainPairing(), name: String, interval: TimeInterval = 20,
+    public init(folder: URL, store: PairingStore = KeychainPairing(), name: String, interval: TimeInterval = 20, patience: TimeInterval = 8,
                 freeBytes: @escaping @Sendable () -> Int64, check: @escaping @Sendable (URL) throws -> Void,
                 onState: @escaping @Sendable (State) -> Void = { _ in }, onArrival: @escaping @Sendable (String) -> Void = { _ in }) {
         self.folder = folder
         self.store = store
         self.name = name
         self.interval = interval
+        self.patience = patience
         self.freeBytes = freeBytes
         self.check = check
         self.onState = onState
@@ -104,6 +109,7 @@ public actor KarooSync {
     public func start() {
         guard loop == nil, taking == nil, let pairing = store.load() else { return }
         refused = []
+        quietUntil = Date(timeIntervalSinceNow: patience)
         loop = Task {
             let finder = Finder(pairing.serviceName)
             let (moments, moment) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
@@ -112,7 +118,9 @@ public actor KarooSync {
                 while !Task.isCancelled { moment.yield(); try? await Task.sleep(for: .seconds(interval)) }
             }
             await withTaskCancellationHandler {
-                for await _ in moments where !Task.isCancelled { await sync(finder) }
+                for await _ in moments where !Task.isCancelled {
+                    while await !sync(finder), !Task.isCancelled { try? await Task.sleep(for: .milliseconds(500)) }
+                }
             } onCancel: { clock.cancel(); moment.finish() }
             finder.stop()
         }
@@ -127,8 +135,9 @@ public actor KarooSync {
         _ = try? await taking?.value
     }
 
-    private func sync(_ finder: Finder) async {
-        guard var pairing = store.load() else { return }
+    /** False: the Karoo was not there, and it is too early to say so. */
+    private func sync(_ finder: Finder) async -> Bool {
+        guard var pairing = store.load() else { return true }
         do {
             let places = (finder.found.map { [KarooLink.Place.service($0)] } ?? []) + [.address(pairing.host, pairing.port)]
             let link = try await open(places, pairing)
@@ -143,8 +152,13 @@ public actor KarooSync {
         } catch is CancellationError {
             onState(.idle)
         } catch {
-            onState(Task.isCancelled ? .idle : .failed(error as? TransferError ?? .damaged))
+            let problem = error as? TransferError ?? .damaged
+            if Task.isCancelled { onState(.idle) } else if (problem == .unreachable || problem == .interrupted) && Date() < quietUntil {
+                onState(.idle)
+                return false
+            } else { onState(.failed(problem)) }
         }
+        return true
     }
 
     private func open(_ places: [KarooLink.Place], _ pairing: Pairing) async throws -> KarooLink {

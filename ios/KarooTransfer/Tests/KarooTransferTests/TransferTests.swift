@@ -50,10 +50,10 @@ final class TransferTests: XCTestCase {
 
     private func phoneFolder(_ name: String) -> URL { folder.appendingPathComponent(name) }
 
-    private func phone(_ name: String = "phone", store: PairingStore, seen: Seen = Seen(), interval: TimeInterval = 0.3, free: Int64 = 1 << 40, readable: Bool = true) throws -> KarooSync {
+    private func phone(_ name: String = "phone", store: PairingStore, seen: Seen = Seen(), interval: TimeInterval = 0.3, patience: TimeInterval = 0, free: Int64 = 1 << 40, readable: Bool = true) throws -> KarooSync {
         let dir = phoneFolder(name)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let s = KarooSync(folder: dir, store: store, name: name, interval: interval, freeBytes: { free }, check: { url in
+        let s = KarooSync(folder: dir, store: store, name: name, interval: interval, patience: patience, freeBytes: { free }, check: { url in
             guard readable, try Data(contentsOf: url).starts(with: Data("EKGJ".utf8)) else { throw CocoaError(.fileReadCorruptFile) }
         }, onState: { seen.add($0); if case .receiving = $0 { seen.onReceiving?() } })
         running.append(s)
@@ -264,7 +264,7 @@ final class TransferTests: XCTestCase {
     /// The Karoo is not there for a moment: with the interval of the app, nothing is said and nobody waits 20 seconds.
     func testAShortGapRightAfterPairingIsNotSaid() async throws {
         let store = Store(), seen = Seen()
-        let p = try phone(store: store, seen: seen, interval: 20)
+        let p = try phone(store: store, seen: seen, interval: 20, patience: 8)
         let taken = try await p.take(KarooCode(karoo("pair"))) // nothing to fetch yet
         XCTAssertEqual(taken, .paired)
         try karoo("ride on") // nobody answers
@@ -279,7 +279,7 @@ final class TransferTests: XCTestCase {
     /// The old port is taken and Bonjour needs a moment to tell the new one.
     func testATakenPortIsNotSaidWhileBonjourIsOnItsWay() async throws {
         let store = Store(), seen = Seen()
-        let p = try phone(store: store, seen: seen, interval: 20)
+        let p = try phone(store: store, seen: seen, interval: 20, patience: 8)
         _ = try await p.take(KarooCode(karoo("pair")))
         try karoo("leave")
         let port = try karoo("move")
@@ -289,6 +289,18 @@ final class TransferTests: XCTestCase {
         defer { bonjour.terminate() }
         try await eventually("there") { seen.states.contains(.upToDate) }
         XCTAssertEqual(said(seen), [])
+    }
+
+    func testAKarooThatStaysAwayIsReportedAfterAWhile() async throws {
+        let store = Store(), seen = Seen()
+        let p = try phone(store: store, seen: seen, interval: 20, patience: 2)
+        _ = try await p.take(KarooCode(karoo("pair")))
+        try karoo("ride on")
+        await p.start()
+        try await Task.sleep(for: .seconds(1))
+        XCTAssertEqual(said(seen), [])
+        try await eventually("said") { !said(seen).isEmpty }
+        XCTAssertEqual(said(seen).first, .failed(.unreachable))
     }
 
     // MARK: One recording

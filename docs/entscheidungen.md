@@ -120,3 +120,10 @@ Helles Gerätegehäuse mit erhabenen Tasten, schwarze Punktanzeige, laufendes Sc
 | Datum | Entscheidung | Grund |
 |---|---|---|
 | 27.12.2026 | Macs only in started runs: push and pull request run the Linux check (`linux-check (…)`), Mac jobs run on `bundle/**` (started by the shared start queue, five Macs for all repos), at night, before a release or by hand. | Waits of up to 16 h at GitHub; nothing is merged without a green bundle run. |
+
+## Nach dem Koppeln (27.12.2026)
+
+| Datum | Entscheidung | Grund |
+|---|---|---|
+| 27.12.2026 | Ist der Karoo direkt nach dem Start des Abholens nicht da, versucht es das iPhone 8 s lang alle 0,5 s still weiter, erst dann sagt es etwas | Nach dem Koppeln war er kurz weg oder auf neuem Port, die Meldung stand sofort und der nächste Versuch kam erst nach 20 s |
+| 28.12.2026 | Gekoppelt und nichts zu erreichen heißt weiter „antwortet nicht“, wie im angenommenen Entwurf; neu ist nur das stille Nachfragen davor (ersetzt „wartet“ vom 27.12.) | Lino am 28.12.: Der Wortlaut bleibt „antwortet nicht“ |
