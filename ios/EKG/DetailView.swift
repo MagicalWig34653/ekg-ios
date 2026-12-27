@@ -7,6 +7,7 @@ struct DetailView: View {
     let id: String
     @EnvironmentObject private var model: AppModel
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var contents: JournalContents?
     @State private var start = 0.0 // start of the window in s
     @State private var exporting = false
@@ -300,12 +301,18 @@ struct DetailView: View {
             Text("Auch in der Dateien-App unter „Auf meinem iPhone › EKG“.").font(.footnote).foregroundStyle(Palette.paperMuted)
             ForEach(files, id: \.self) { url in
                 if url.pathExtension == "pdf" {
+                    // side by side the two squeeze each other into syllables at accessibility sizes
+                    let layout = typeSize.isAccessibilitySize
+                        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 8))
                     Button { viewing = url } label: {
-                        HStack(spacing: 8) {
+                        layout {
                             file(url)
-                            Spacer(minLength: 0)
-                            Text("Ansehen").font(.subheadline.bold())
-                            Image(systemName: "chevron.right")
+                            if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
+                            HStack(spacing: 8) {
+                                Text("Ansehen")
+                                Image(systemName: "chevron.right")
+                            }
+                            .font(.subheadline.bold())
                         }
                         .frame(minHeight: 44)
                         .contentShape(Rectangle())
