@@ -45,7 +45,7 @@ final class ReportTests: XCTestCase {
         let pages = pages(input())
         XCTAssertEqual(pages.count, 3)
         guard pages.count == 3 else { return }
-        for part in ["Übersicht", "Puls über die Aufzeichnung", "0:02:00", "75 / 75", "Lücken", "0:01:00 – 0:01:10",
+        for part in ["Übersicht", "Puls über die Aufzeichnung", "0:02:00", "75 / 75", "Lücken", "0:01:00 (0:10 lang)",
                      "Schlechtes Signal", "0:01:40 – 0:01:50", "Marker 1", "Marker 2", "BEISPIELDATEN"] {
             XCTAssertTrue(pages[0].contains(part), "\(part) missing on page 1: \(pages[0])")
         }
@@ -116,12 +116,20 @@ final class ReportTests: XCTestCase {
         XCTAssertGreaterThan(strip.components(separatedBy: "Lücke").count, 2, "label and legend: \(strip)")
     }
 
-    /** The total of the tile and the listed times must add up. */
-    func testGapTimesAndTotalAgree() {
+    /** The report names a gap with the same numbers as the app: whole seconds, cut off, never rounded up. */
+    func testGapTimesMatchTheAppAndAreNotOverstated() {
         var broken = input(markers: [], gap: nil, poor: nil)
-        for i in 28 * Self.rate + 60..<33 * Self.rate + 40 { broken.values[i] = ReportInput.missing }
+        for i in 28 * Self.rate + 60..<33 * Self.rate + 40 { broken.values[i] = ReportInput.missing } // 4.85 s
         let page = pages(broken).first ?? ""
-        XCTAssertTrue(page.contains("0:00:28 – 0:00:34") && page.contains("0:00:06"), page)
+        XCTAssertTrue(page.contains("0:00:28 (0:04 lang)") && page.contains("0:00:04"), page)
+        XCTAssertFalse(page.contains("0:00:06"), page)
+    }
+
+    func testAGapUnderASecondIsNotCalledZero() {
+        var broken = input(markers: [], gap: nil, poor: nil)
+        for i in 28 * Self.rate..<28 * Self.rate + 50 { broken.values[i] = ReportInput.missing }
+        let page = pages(broken).first ?? ""
+        XCTAssertTrue(page.contains("0:00:28 (unter 1 s)") && !page.contains("0:00:00 ("), page)
     }
 
     /** Not a check: leaves an example report next to the screenshots, for the review. */

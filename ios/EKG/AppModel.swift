@@ -393,7 +393,7 @@ final class AppModel: ObservableObject {
         let out = PlatformFile(path: debug.exportFails ? recordingsDir.appendingPathComponent("\(item.id).journal").path : exportDir.path)
         let delay = debug.exportSeconds
         let pdf = exportDir.appendingPathComponent(name + ".pdf")
-        let (start, strap) = (item.date, item.strap)
+        let (start, strap, stamp) = (item.date, item.strap, item.stamp)
         let result: Result<[URL], Error> = await Task.detached {
             if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
             do {
@@ -401,7 +401,7 @@ final class AppModel: ObservableObject {
                                                    device: "iPhone-EKG", tapLabel: "Marker-Taste")
                 let files = [r.edf, r.csv, r.events, r.checksums].map { URL(fileURLWithPath: $0.path) }
                 do {
-                    let report = try JournalReader.shared.read(file: source).report(start: start, strap: strap)
+                    let report = try JournalReader.shared.read(file: source).report(start: start, strap: strap, stamp: stamp)
                     try reportPDF(report).write(to: pdf, options: .atomic)
                 } catch { // all or nothing
                     files.forEach { try? FileManager.default.removeItem(at: $0) }
@@ -428,11 +428,11 @@ final class AppModel: ObservableObject {
 
 extension JournalContents {
     /** Everything the PDF report draws. */
-    func report(start: Date, strap: String?) -> ReportInput {
+    func report(start: Date, strap: String?, stamp: String?) -> ReportInput {
         let k = window(from: 0, count: sampleCount)
         let values = (0..<k.size).map { k.get(index: $0) }
         return ReportInput(start: start, strap: strap, rate: Int(sampleRateHz), values: values,
-                           markers: markers.map { Int($0.sampleIndex) }, poor: poorSignal(values))
+                           markers: markers.map { Int($0.sampleIndex) }, poor: poorSignal(values), stamp: stamp)
     }
 
     /**

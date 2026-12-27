@@ -132,11 +132,13 @@ private struct Report {
         }
     }
 
-    private var isExample: Bool { input.strap?.hasPrefix("Beispieldaten") == true }
-
     private func header(_ title: String) {
         text(title, margin, 11, 15, bold: true)
-        let source = isExample ? "BEISPIELDATEN, kein EKG eines Menschen" : input.strap ?? "Gurt unbekannt"
+        let source = switch input.stamp {
+        case nil: input.strap ?? "Gurt unbekannt"
+        case "BEISPIELDATEN": "BEISPIELDATEN, kein EKG eines Menschen"
+        case let stamp?: stamp
+        }
         text("Aufgezeichnet \(date(input.start)) · \(source) · 1 Ableitung · \(input.rate) Werte je Sekunde", margin, 19, 8.5)
         text("Name: ______________________   geb.: ____________", rightEdge, 19, 8.5, align: .right)
         line(margin, 25, rightEdge, 25, ink, 1)
@@ -144,8 +146,8 @@ private struct Report {
 
     private func footer(_ number: Int) {
         line(margin, 193, rightEdge, 193, rule, 0.5)
-        let example = isExample ? "BEISPIELDATEN · " : ""
-        text("\(example)Kein Medizinprodukt. Keine Diagnose, kein Ersatz für ärztliche Untersuchung. Bei Beschwerden zum Arzt, im Notfall 112.",
+        let stamp = input.stamp.map { $0 + " · " } ?? ""
+        text("\(stamp)Kein Medizinprodukt. Keine Diagnose, kein Ersatz für ärztliche Untersuchung. Bei Beschwerden zum Arzt, im Notfall 112.",
              margin, 195, 8, color: muted)
         text("Markiert sind nur Stellen, die du selbst gesetzt hast. Stellen ohne Markierung sind nicht als unauffällig bewertet.",
              margin, 199, 8, color: muted)

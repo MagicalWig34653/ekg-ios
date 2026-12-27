@@ -94,12 +94,13 @@ final class E2ETests: XCTestCase {
         view.tap() // the report opens in the system's preview, which can share it alone
         let done = app.buttons.matching(NSPredicate(format: "label ==[c] 'Done' OR label ==[c] 'Close' OR identifier == 'QLOverlayDoneButtonAccessibilityIdentifier'")).firstMatch
         XCTAssertTrue(done.waitForExistence(timeout: 15), "the preview does not open:\n\(app.debugDescription)")
-        Thread.sleep(forTimeInterval: 3) // the first page is rendered
+        rendered()
         shot("40-report", checkLook: false)
         let share = app.buttons.matching(NSPredicate(format: "label ==[c] 'Share' OR label ==[c] 'Teilen' OR identifier == 'QLOverlayDefaultActionButtonAccessibilityIdentifier'")).firstMatch
         XCTAssertTrue(share.waitForExistence(timeout: 10), "the preview cannot share:\n\(app.debugDescription)")
         shareSheet(share, "41-report-share")
         done.tap()
+        XCTAssertTrue(done.waitForNonExistence(timeout: 15), "the preview stays open")
         shareSheet(app.buttons["Teilen"], "42-share-all")
 
         // the finished export must still be shareable after leaving the recording and opening it again;
@@ -842,6 +843,24 @@ final class E2ETests: XCTestCase {
         app = XCUIApplication()
         app.launchArguments = args + ["-look", look]
         app.launch()
+    }
+
+    /** Waits until the preview has drawn its page: something bright with something dark on it, below the top bar. */
+    private func rendered(timeout: TimeInterval = 60) {
+        let deadline = Date().addingTimeInterval(timeout)
+        var drawn = false
+        while !drawn, Date() < deadline {
+            Thread.sleep(forTimeInterval: 1)
+            guard let cg = XCUIScreen.main.screenshot().image.cgImage,
+                  let middle = cg.cropping(to: CGRect(x: 0, y: cg.height / 8, width: cg.width, height: cg.height * 3 / 4))
+            else { continue }
+            var grey = [UInt8](repeating: 0, count: 300 * 500)
+            CGContext(data: &grey, width: 300, height: 500, bitsPerComponent: 8, bytesPerRow: 300,
+                      space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)?
+                .draw(middle, in: CGRect(x: 0, y: 0, width: 300, height: 500))
+            drawn = grey.filter { $0 > 250 }.count > 5_000 && grey.filter { (40..<200).contains($0) }.count > 300
+        }
+        XCTAssertTrue(drawn, "the preview stays blank")
     }
 
     /** Opens the system's share sheet, takes its picture and closes it again. */
