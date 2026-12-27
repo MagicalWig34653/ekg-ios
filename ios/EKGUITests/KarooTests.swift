@@ -63,7 +63,8 @@ final class KarooTests: XCTestCase {
         // a ride on the Karoo: it does not answer; afterwards the new recording comes without a tap
         try karoo("ride on")
         app.buttons["karooKey"].tap()
-        label("displaySummary", "antwortet nicht", timeout: 40)
+        label("displayRight", "antwortet nicht", timeout: 40) // instead of "gekoppelt", as drawn
+        XCTAssertFalse(display("displaySummary", "label == 'antwortet nicht'").exists, "said once")
         see("Der Karoo antwortet nicht.")
         shot("57-no-answer")
         app.buttons["Schließen"].tap()
