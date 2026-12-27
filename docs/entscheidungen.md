@@ -112,3 +112,9 @@ Helles Gerätegehäuse mit erhabenen Tasten, schwarze Punktanzeige, laufendes Sc
 | Datum | Entscheidung | Grund |
 |---|---|---|
 | 26.12.2026 | Das Blättern auf der aufgezeichneten Kurve ist ein UIKit-Wischer (`SidewaysSwipe`), der nur bei seitwärts gehendem Finger beginnt; kein SwiftUI-`DragGesture`, auch nicht als `simultaneousGesture` | beide hielten langsames und sehr schnelles Wischen nach oben vom Scrollen ab (gemessen am Simulator, iOS 27.3); so war main am 26.12. rot (Lauf 51993090101) |
+
+## Ansicht „Roh / Bereinigt“
+
+| Datum | Entscheidung | Grund |
+|---|---|---|
+| 25.12.2026 | Ansicht „Roh / Bereinigt“ über dem Papier, gespeichert und live. Gespeichert: Muster aus der ganzen Aufnahme; live: aus den letzten 30 s, je Gurt einmal gelernt. Gleicher Höhenmaßstab wie Roh, Punkt an jedem erkannten Schlag, gestörte Stücke grau. Ohne ruhiges Stück verschwindet bei Aufzeichnungen der Umschalter mit Hinweis, live steht „Du siehst Roh“ | Karte 6C2304F9 (Lino 25.12.: „Ja Bau das so ein.“) |
