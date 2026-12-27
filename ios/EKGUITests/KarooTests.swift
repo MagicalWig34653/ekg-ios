@@ -71,6 +71,12 @@ final class KarooTests: XCTestCase {
         let second = try karoo("ride off")
         try arrives([first, big, second])
         shot("41-from-karoo")
+        // the Karoo is back: nothing about waiting any more
+        app.buttons["karooKey"].tap()
+        label("displaySummary", "alle da", timeout: 40)
+        XCTAssertFalse(app.staticTexts["Neues kommt, sobald EKG am Karoo offen ist."].exists)
+        shot("57b-answers-again")
+        app.buttons["Schließen"].tap()
 
         // the pairing survives the end of the app
         launch()
