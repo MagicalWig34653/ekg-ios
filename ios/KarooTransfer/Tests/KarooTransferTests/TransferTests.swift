@@ -37,7 +37,12 @@ final class TransferTests: XCTestCase {
         private let lock = NSLock()
         private var pairing: Pairing?
         func load() -> Pairing? { lock.withLock { pairing } }
-        func save(_ next: Pairing?) { lock.withLock { pairing = next } }
+        /// The keychain says no to a new pairing.
+        var full = false
+        func save(_ next: Pairing?) throws {
+            if full && next != nil { throw NSError(domain: NSOSStatusErrorDomain, code: -34018) }
+            lock.withLock { pairing = next }
+        }
     }
 
     private final class Seen: @unchecked Sendable {
@@ -192,7 +197,7 @@ final class TransferTests: XCTestCase {
         let p = try await paired(store)
         var pairing = try XCTUnwrap(store.load())
         pairing.host = "10.255.255.1" // nobody answers there
-        store.save(pairing)
+        try store.save(pairing)
         let unpairing = Task { try await p.unpair() }
         try await Task.sleep(for: .milliseconds(500))
         XCTAssertNil(store.load())
@@ -227,7 +232,7 @@ final class TransferTests: XCTestCase {
         _ = try await paired(store)
         let known = try XCTUnwrap(store.load())
         let stolen = Store()
-        stolen.save(Pairing(since: Date(), key: try PhoneKey(), fingerprint: known.fingerprint, host: known.host, port: known.port))
+        try stolen.save(Pairing(since: Date(), key: try PhoneKey(), fingerprint: known.fingerprint, host: known.host, port: known.port))
         let seen = Seen()
         _ = try FileManager.default.createDirectory(at: phoneFolder("thief"), withIntermediateDirectories: true)
         try Data("{\"taken\":{},\"confirmed\":[]}".utf8).write(to: phoneFolder("thief").appendingPathComponent(".karoo.json"))
@@ -301,6 +306,63 @@ final class TransferTests: XCTestCase {
         XCTAssertEqual(said(seen), [])
         try await eventually("said") { !said(seen).isEmpty }
         XCTAssertEqual(said(seen).first, .failed(.unreachable))
+    }
+
+    // MARK: What only a real device gets wrong
+
+    func testAPairingThatCannotBeKeptIsSaidAndEndedOnBothSides() async throws {
+        let store = Store()
+        store.full = true
+        let p = try phone(store: store)
+        await fails(.notSaved) { try await p.take(KarooCode(karoo("pair"))) }
+        XCTAssertNil(store.load())
+        XCTAssertFalse(try karoo.state().paired, "the Karoo hears of it")
+    }
+
+    func testAKeyThatCannotBeMadeOrUsedIsSaid() async throws {
+        let p = try phone(store: Store())
+        await p.setKeys { throw NSError(domain: "CryptoTokenKit", code: -3) }
+        await fails(.noKey) { try await p.take(KarooCode(karoo("pair"))) }
+        // made, and then it cannot sign
+        let broken = try JSONDecoder().decode(PhoneKey.self, from: Data(#"{"blob":"AAAA","inEnclave":false}"#.utf8))
+        await p.setKeys { broken }
+        await fails(.noKey) { try await p.take(KarooCode(karoo("pair"))) }
+        XCTAssertFalse(try karoo.state().paired)
+    }
+
+    // MARK: While it waits
+
+    /// The Karoo is back and has nothing new: it is said that all is there, not that it waits.
+    func testBackWithNothingNewIsUpToDate() async throws {
+        let store = Store(), seen = Seen()
+        let p = try phone(store: store, seen: seen)
+        _ = try await p.take(KarooCode(karoo("pair")))
+        try karoo("leave")
+        let real = try XCTUnwrap(store.load())
+        var away = real
+        away.port = 1
+        try store.save(away)
+        await p.start()
+        try await eventually("waiting") { seen.states.last == .failed(.unreachable) }
+        await p.stop()
+        try store.save(real)
+        await p.start()
+        try await eventually("back") { seen.states.last == .upToDate }
+        XCTAssertEqual(try here(), [])
+    }
+
+    func testUnpairingWhileItWaitsEndsTheWaiting() async throws {
+        let store = Store(), seen = Seen()
+        let p = try phone(store: store, seen: seen)
+        _ = try await p.take(KarooCode(karoo("pair")))
+        try karoo("ride on")
+        await p.start()
+        try await eventually("waiting") { seen.states.last == .failed(.unreachable) }
+        try await p.unpair()
+        XCTAssertEqual(seen.states.last, .idle)
+        let said = seen.states.count
+        try await Task.sleep(for: .seconds(1))
+        XCTAssertEqual(seen.states.count, said, "nothing waits any more")
     }
 
     // MARK: One recording

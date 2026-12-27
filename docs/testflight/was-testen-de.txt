@@ -1,10 +1,12 @@
 Behoben: Nach dem Scannen des QR-Codes war die Verbindung zum Karoo sofort wieder weg.
 
-Dazu braucht der Karoo die EKG-Version 0.8 (einfach über 0.7 installieren, nichts deinstallieren).
+Dazu braucht der Karoo die EKG-Version 0.9 (einfach darüber installieren, nichts deinstallieren).
 
 1. Am Karoo EKG öffnen, „Einstellungen“, „iPhone koppeln“. War schon gekoppelt: vorher „Kopplung aufheben“.
 2. Am iPhone „Aufzeichnungen“, oben links „Karoo“, „QR-Code scannen“.
 3. Beide Apps eine Minute offen lassen. Am iPhone soll „alle da“ stehen, am Karoo „Gekoppelt“, ohne Fehlermeldung.
 4. Eine einzelne Aufzeichnung öffnen und am Karoo „Ans iPhone übertragen“ tippen, am iPhone scannen.
 
-Ist der Bildschirm am Karoo aus, steht am iPhone „wartet“. Das ist richtig so: Neues kommt, sobald EKG am Karoo wieder offen ist.
+Ist der Bildschirm am Karoo aus, steht am iPhone „antwortet nicht“. Das ist dann richtig so: Neues kommt, sobald EKG am Karoo wieder offen ist.
+
+Klappt das Koppeln nicht, steht jetzt auf beiden Geräten ein Satz mit dem Grund. Bitte beide abfotografieren.

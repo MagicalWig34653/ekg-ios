@@ -68,6 +68,9 @@ public actor KarooSync {
     private var refused: Set<String> = []
     /// A second try with the same QR code has to come with the same key.
     private var attempt: (code: KarooCode, key: PhoneKey)?
+    /// Tests replace it: only a real device can fail here.
+    private var makeKey: @Sendable () throws -> PhoneKey = { try PhoneKey() }
+    func setKeys(_ make: @escaping @Sendable () throws -> PhoneKey) { makeKey = make }
 
     /**
      * - Parameters:
@@ -168,7 +171,7 @@ public actor KarooSync {
                 return try await KarooLink.open(place, fingerprint: pairing.fingerprint, key: pairing.key, code: nil, name: name)
             } catch let e as TransferError {
                 try Task.checkCancellation()
-                if e == .denied { throw e }
+                if e == .denied || e == .noKey { throw e }
                 problem = e
             }
         }
@@ -216,12 +219,18 @@ public actor KarooSync {
             return taken
         } catch {
             onState(.idle) // whoever asked shows the error
+            if let problem = error as? TransferError { karooLog.error("QR code: \(problem.rawValue, privacy: .public)") }
             throw error
         }
     }
 
     private func follow(_ code: KarooCode) async throws -> Taken {
-        if attempt?.code != code { attempt = (code, try PhoneKey()) }
+        if attempt?.code != code {
+            do { attempt = (code, try makeKey()) } catch {
+                karooLog.error("phone key not made: \(errorKind(error), privacy: .public)")
+                throw TransferError.noKey
+            }
+        }
         let key = attempt!.key
         onState(.connecting)
         var tries = 0
@@ -255,8 +264,9 @@ public actor KarooSync {
         do {
             try store.save(Pairing(since: Date(), key: key, fingerprint: code.fingerprint, host: code.host, port: code.port))
         } catch {
-            try? await link.unpair() // or the Karoo would believe in a pairing this iPhone cannot keep
-            throw error
+            karooLog.error("pairing not saved: \(errorKind(error), privacy: .public)")
+            try? await link.unpair(reason: "not_saved") // or the Karoo would believe in a pairing this iPhone cannot keep
+            throw TransferError.notSaved
         }
         memory.lastArrival = nil
         memory.confirmed = [] // a new pairing on the Karoo knows nothing yet

@@ -127,3 +127,4 @@ Helles Gerätegehäuse mit erhabenen Tasten, schwarze Punktanzeige, laufendes Sc
 |---|---|---|
 | 27.12.2026 | Ist der Karoo direkt nach dem Start des Abholens nicht da, versucht es das iPhone 8 s lang alle 0,5 s still weiter, erst dann sagt es etwas | Nach dem Koppeln war er kurz weg oder auf neuem Port, die Meldung stand sofort und der nächste Versuch kam erst nach 20 s |
 | 28.12.2026 | Gekoppelt und nichts zu erreichen heißt weiter „antwortet nicht“, wie im angenommenen Entwurf; neu ist nur das stille Nachfragen davor (ersetzt „wartet“ vom 27.12.) | Lino am 28.12.: Der Wortlaut bleibt „antwortet nicht“ |
+| 27.12.2026 | Kann das iPhone die Kopplung nicht speichern oder seinen Schlüssel nicht benutzen, sagt es genau das (statt „Die Verbindung ist weg“) und meldet dem Karoo beim Abmelden „not_saved“; im Log steht nur die Fehlerart | Beides kann nur am echten Gerät passieren und war nicht zu erkennen |

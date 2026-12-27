@@ -320,6 +320,14 @@ private struct Words {
             title = Words.forbidden.title
             text = [Words.forbidden.text]
             next = .settings
+        case .notSaved:
+            short = "nicht gespeichert"
+            title = "Das iPhone konnte die Kopplung nicht speichern."
+            text = ["Starte das iPhone neu. Tippe dann am Karoo unter „Einstellungen“ auf „iPhone koppeln“ und scanne den QR-Code."]
+        case .noKey:
+            short = "kein Schlüssel"
+            title = "Das iPhone konnte seinen Schlüssel nicht benutzen."
+            text = ["Starte das iPhone neu. Zeige dann am Karoo einen neuen QR-Code und scanne ihn."]
         case .unreachable:
             short = "antwortet nicht"
             title = "Der Karoo antwortet nicht."
@@ -341,6 +349,10 @@ private struct Words {
             short = "kein WLAN"
             title = "Dieses iPhone ist in keinem WLAN."
             text = ["Verbinde es mit dem WLAN, in dem auch der Karoo ist. Dann kommt Neues von selbst."]
+        case .noKey:
+            short = "kein Schlüssel"
+            title = "Das iPhone konnte seinen Schlüssel nicht benutzen."
+            text = ["Starte das iPhone neu. Bleibt es so, hebe die Kopplung auf und koppele neu."]
         case .localNetworkForbidden:
             short = "Netzwerk gesperrt"
             title = Words.forbidden.title
