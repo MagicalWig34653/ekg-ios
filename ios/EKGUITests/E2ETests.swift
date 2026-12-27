@@ -871,7 +871,8 @@ final class E2ETests: XCTestCase {
         Thread.sleep(forTimeInterval: 2)
         shot(name, checkLook: false)
         let close = app.buttons.matching(NSPredicate(format: "identifier == 'header.closeButton' OR label ==[c] 'Close'")).firstMatch
-        if close.exists && close.isHittable { close.tap() } else { sheet.swipeDown(velocity: .fast) }
+        // without a close key, a tap above the sheet closes it; the sheet itself reports no frame to swipe on
+        if close.exists && close.isHittable { close.tap() } else { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).tap() }
         XCTAssertTrue(sheet.waitForNonExistence(timeout: 10), "the share sheet stays open")
     }
 

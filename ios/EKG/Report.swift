@@ -161,14 +161,13 @@ private struct Report {
         let mean = known.isEmpty ? "–" : "\(Int((known.reduce(0, +) / Double(known.count)).rounded()))"
         let span = known.isEmpty ? "–" : "\(Int(known.min()!.rounded())) / \(Int(known.max()!.rounded()))"
         let lost = gaps.reduce(0) { $0 + $1.count }
-        let lostShown = gaps.reduce(0) { $0 + shownSeconds($1) }
         let poorSeconds = input.poor.reduce(0) { sum, p in
             sum + p.count - gaps.reduce(0) { $0 + $1.clamped(to: p).count }
         }
         // rounded down: 99.6 % is not all of it
         let usable = total == 0 ? 0 : (total - lost - poorSeconds) * 100 / total
         let tiles = [("Dauer", time(total)), ("Puls Mittel", mean), ("Puls min / max", span), ("Brauchbares Signal", total < 10 * input.rate ? "nicht geprüft" : "\(usable) %"),
-                     ("Lücken", lost == 0 ? "keine" : time(lostShown * input.rate)),
+                     ("Lücken", lost == 0 ? "keine" : lost < input.rate ? "unter 1 s" : time(lost)),
                      ("Schlechtes Signal", poorSeconds == 0 ? "keins" : time((poorSeconds + input.rate - 1) / input.rate * input.rate)),
                      ("Marker", "\(markers.count)")]
         let width = (rightEdge - margin - 6 * 3) / 7
@@ -195,18 +194,25 @@ private struct Report {
         text("Marker hast du selbst gesetzt, die App sucht keine Stellen. Puls je 10 s; in einem Abschnitt mit Lücke oder "
              + "schlechtem Signal gibt es keinen Wert, dort ist die Linie unterbrochen.", margin, 174, 8.5)
         text("Grau = Lücke (keine Werte empfangen). Schraffiert = schlechtes Signal (flach oder stark verrauscht).", margin, 178.5, 8.5)
-        if !gaps.isEmpty { text("Lücken: " + list(gaps), margin, 183, 8.5) }
-        if !input.poor.isEmpty { text("Schlechtes Signal: " + list(input.poor), margin, 187.5, 8.5) }
+        if !gaps.isEmpty { text("Lücken: " + list(gaps) { "\(time($0.lowerBound)) (\(length($0.count)))" }, margin, 183, 8.5) }
+        if !input.poor.isEmpty {
+            let poor = list(input.poor) { "\(time($0.lowerBound)) – \(time(endSecond($0) * input.rate))" }
+            text("Schlechtes Signal: " + poor, margin, 187.5, 8.5)
+        }
     }
 
-    private func list(_ ranges: [Range<Int>]) -> String {
-        let shown = ranges.prefix(6).map { "\(time($0.lowerBound)) – \(time(endSecond($0) * input.rate))" }.joined(separator: ", ")
+    private func list(_ ranges: [Range<Int>], _ name: (Range<Int>) -> String) -> String {
+        let shown = ranges.prefix(6).map(name).joined(separator: ", ")
         return ranges.count > 6 ? "\(shown) und \(ranges.count - 6) weitere (im Pulsverlauf zu sehen)" : shown
     }
 
     private func endSecond(_ range: Range<Int>) -> Int { (range.upperBound + input.rate - 1) / input.rate }
 
-    private func shownSeconds(_ range: Range<Int>) -> Int { endSecond(range) - range.lowerBound / input.rate }
+    /// As the app says it: whole seconds, cut off.
+    private func length(_ samples: Int) -> String {
+        let s = samples / max(1, input.rate)
+        return s == 0 ? "unter 1 s" : String(format: "%d:%02d lang", s / 60, s % 60)
+    }
 
     private func chart(_ g: CGContext) {
         let left = margin + 10, right = rightEdge - 4, top: CGFloat = 65, bottom: CGFloat = 104
