@@ -353,9 +353,29 @@ extension Date {
     /** `Heute · 07:52`, `22.12. · 18:05`; with the year once it is over. */
     var short: String {
         let calendar = Calendar.current
-        if calendar.isDateInToday(self) { return "Heute · " + format("HH:mm") }
-        return format(calendar.isDate(self, equalTo: .now, toGranularity: .year) ? "d.M. · HH:mm" : "d.M.yyyy · HH:mm")
+        let now = Self.displayNow
+        if calendar.isDate(self, inSameDayAs: now) { return "Heute · " + format("HH:mm") }
+        return format(calendar.isDate(self, equalTo: now, toGranularity: .year) ? "d.M. · HH:mm" : "d.M.yyyy · HH:mm")
     }
+
+    /// `00:45` and `00:45:02`, for places inside one recording.
+    var hourMinute: String { format("HH:mm") }
+    var hourMinuteSecond: String { format("HH:mm:ss") }
+
+    /** `07:52`, with the day if that was not today. */
+    var clockTime: String { Calendar.current.isDateInToday(self) ? format("HH:mm") : format("d.M. · HH:mm") }
+
+    /** `24.12.2026` */
+    var day: String { format("d.M.yyyy") }
+
+    /** `heute 11:20`, `gestern 19:12`, `22.12. 18:05` */
+    var moment: String {
+        if Calendar.current.isDateInYesterday(self) { return "gestern " + format("HH:mm") }
+        return short.replacingOccurrences(of: " · ", with: " ").replacingOccurrences(of: "Heute", with: "heute")
+    }
+
+    private static let yearAhead = DebugOptions().yearAhead
+    private static var displayNow: Date { yearAhead ? Date.now.addingTimeInterval(366 * 86400) : .now }
 
     private func format(_ pattern: String) -> String {
         let f = DateFormatter()

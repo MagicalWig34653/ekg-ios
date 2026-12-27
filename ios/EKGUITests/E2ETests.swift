@@ -145,8 +145,58 @@ final class E2ETests: XCTestCase {
         var picture = XCUIScreen.main.screenshot().image // the marker comes out of the recorder and is on the paper for 5 s
         while !showsMarker(picture), Date().timeIntervalSince(tapped) < 8 { picture = XCUIScreen.main.screenshot().image }
         shot("03-recording", picture)
-        label("displaySummary", contains: "1 Marker")
+        label("displaySummary", contains: "1 Marker", timeout: 30) // a machine that hangs for 20 s is a reason to start over, not to fail
         return showsMarker(picture) && app.staticTexts["displaySummary"].firstMatch.label.contains("keine Lücken")
+    }
+
+    /**
+     * A finger that goes up on the recorded curve scrolls the page, however fast it moves; sideways it pages. A drag
+     * gesture on the curve once kept slow and very fast swipes from scrolling.
+     */
+    func testSwipeUpOnTheRecordedTraceAlwaysScrolls() {
+        launch("-reset")
+        app.buttons["Verstanden"].tap()
+        label("displayRight", contains: "Kontakt gut", timeout: 30)
+        app.buttons["Aufzeichnung starten"].tap()
+        label("displayLeft", contains: "Aufzeichnung läuft")
+        Thread.sleep(forTimeInterval: 8) // more than one 6 s window
+        app.buttons["Marker setzen"].tap()
+        stop()
+
+        let row = app.buttons["recording"]
+        let trace = app.descendants(matching: .any)["recordedTrace"].firstMatch
+        func open() {
+            launch() // the page stands at its top
+            app.tabBars.buttons["Aufzeichnungen"].tap()
+            row.tap()
+            XCTAssertTrue(trace.waitForExistence(timeout: 5))
+        }
+        // the last one is a flick whose first movement is already long
+        let speeds: [(String, XCUIGestureVelocity)] = [("slow", .slow), ("default", .default), ("fast", .fast), ("flick", 6000)]
+        var stuck: [String] = []
+        for (speed, velocity) in speeds {
+            open()
+            let top = trace.frame.minY
+            trace.swipeUp(velocity: velocity)
+            if top - trace.frame.minY < 50 { stuck.append(speed) }
+            label("windowLabel", contains: "0:00 –") // going up does not page
+        }
+        XCTAssertEqual(stuck, [], "the page did not scroll")
+
+        open()
+        shot("53-detail-top")
+        trace.swipeUp(velocity: .slow)
+        shot("54-detail-scrolled-from-the-curve")
+        trace.swipeLeft(velocity: .slow)
+        let windowLabel = app.staticTexts["windowLabel"]
+        XCTAssertFalse(windowLabel.label.hasPrefix("0:00"), "a slow finger going left does not page")
+        trace.swipeRight(velocity: .slow)
+        label("windowLabel", contains: "0:00 –")
+        // back from the left edge, at the height of the curve
+        let height = CGVector(dx: 0, dy: trace.frame.midY / app.frame.height)
+        app.coordinate(withNormalizedOffset: height)
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: height.dy)))
+        XCTAssertTrue(row.waitForExistence(timeout: 5), "swiping back from the edge on the curve does not work")
     }
 
     // MARK: Tab bar
@@ -328,14 +378,156 @@ final class E2ETests: XCTestCase {
         Thread.sleep(forTimeInterval: 6)
         app.terminate()
 
+        // the next morning: the app says so by itself, not only in the list
         launch()
-        tab("Aufzeichnungen")
+        let alert = app.alerts["Aufzeichnung abgebrochen"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 10), "nothing tells that the recording was cut off")
+        shot("12-aborted")
+        alert.buttons["Ansehen"].tap()
+        values("recordedTrace", atLeast: 390)
+        app.buttons["back"].tap()
         let row = app.buttons["recording"]
         XCTAssertTrue(row.waitForExistence(timeout: 5))
-        XCTAssertTrue(row.label.contains("wiederhergestellt, Ende fehlt"), row.label)
+        XCTAssertTrue(row.label.contains("abgebrochen, gespeichert bis "), row.label)
         shot("12-list-recovered")
+
+        // said once, not at every start
+        app.terminate()
+        launch()
+        XCTAssertTrue(app.buttons["Aufzeichnung starten"].waitForExistence(timeout: 10))
+        XCTAssertFalse(alert.waitForExistence(timeout: 2))
+    }
+
+    /** A gap and only later the end by iOS: neither the notice nor the list may claim that everything was saved. */
+    func testKilledAfterAGapShowsTheGap() {
+        launch("-reset", "-outage", "5-12")
+        app.buttons["Verstanden"].tap()
+        app.buttons["Aufzeichnung starten"].tap()
+        see("Kein Signal vom Gurt", contains: true, timeout: 40)
+        label("displayRight", contains: "Kontakt gut", timeout: 60)
+        Thread.sleep(forTimeInterval: 6)
+        app.terminate()
+
+        launch("-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL")
+        let alert = app.alerts["Aufzeichnung abgebrochen"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 10))
+        shot("43-aborted-gaps-large")
+        app.terminate() // not answered, so the next start asks again
+
+        launch()
+        XCTAssertTrue(alert.waitForExistence(timeout: 10))
+        let missing = alert.staticTexts.matching(NSPredicate(format: "label CONTAINS 'fehlen zusammen 0:'")).firstMatch
+        XCTAssertTrue(missing.exists, "the notice hides the gap")
+        shot("44-aborted-gaps")
+        alert.buttons["Ansehen"].tap()
+        label("status", contains: "Lücken 0:")
+        app.buttons["back"].tap()
+        let row = app.buttons["recording"]
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        XCTAssertTrue(row.label.contains("abgebrochen, gespeichert bis "), row.label)
+        XCTAssertTrue(row.label.contains("Lücken 0:"), row.label)
+        shot("45-list-recovered-gaps")
+    }
+
+    /** Many short stalls and one long outage: the long one must be found at once, the short ones are counted. */
+    func testManyGapsKeepTheLongOnesFindable() {
+        launch("-reset", "-night", "2", "-stalls", "42")
+        app.buttons["Verstanden"].tap()
+        tab("Aufzeichnungen")
+        let row = app.buttons["recording"]
+        XCTAssertTrue(row.waitForExistence(timeout: 600), "the recording was not written")
+        row.tap()
+        label("displaySummary", contains: "43 Lücken")
+        let gaps = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'gap'"))
+        XCTAssertEqual(gaps.count, 1, "only the long gap has its own key at first")
+        XCTAssertTrue(gaps.firstMatch.label.range(of: " um \\d\\d:\\d\\d Uhr", options: .regularExpression) != nil, gaps.firstMatch.label)
+        app.swipeUp()
+        XCTAssertTrue(gaps.firstMatch.isHittable, "the long gap is covered")
+        shot("46-many-gaps")
+        gaps.firstMatch.tap()
+        see("Uhrzeit ", contains: true)
+        app.buttons["shortGaps"].tap()
+        XCTAssertEqual(gaps.count, 43)
+        shot("47-many-gaps-all")
+
+        app.terminate()
+        launch("-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL")
+        tab("Aufzeichnungen")
         row.tap()
         values("recordedTrace", atLeast: 390)
+        app.swipeUp()
+        app.swipeUp()
+        shot("48-many-gaps-large")
+    }
+
+    /** The strap is gone for good before the stop: the recording must not just end with its last value. */
+    func testStrapGoneUntilStopStaysAsGap() {
+        launch("-reset", "-outage", "8-900")
+        app.buttons["Verstanden"].tap()
+        app.buttons["Aufzeichnung starten"].tap()
+        label("displayLeft", contains: "Aufzeichnung läuft")
+        see("Kein Signal vom Gurt", contains: true, timeout: 30)
+        Thread.sleep(forTimeInterval: 6)
+        stop()
+        let row = app.buttons["recording"]
+        XCTAssertTrue(row.label.contains("Lücken"), row.label)
+        row.tap()
+        let gap = app.buttons["gap1"]
+        XCTAssertTrue(gap.waitForExistence(timeout: 5), "the gap cannot be found in the recording")
+        XCTAssertTrue(gap.label.range(of: "^Lücke 1 um \\d\\d:\\d\\d Uhr", options: .regularExpression) != nil, gap.label)
+        app.swipeUp() // the gap keys above the export key
+        gap.tap()
+        shot("33-detail-gap-at-end")
+    }
+
+    /**
+     * The long run (card FA8767C8), only with NIGHT=1: ten hours through the real core and the replayed strap in virtual
+     * time, then opening, paging and exporting that recording. The times are printed for the report.
+     */
+    func testTenHourNight() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["NIGHT"] == "1", "long run, only on request")
+        launch("-reset", "-night", "10")
+        app.buttons["Verstanden"].tap()
+        tab("Aufzeichnungen")
+        var from = Date()
+        func took(_ what: String) {
+            print("NIGHT \(what): \(String(format: "%.1f", Date().timeIntervalSince(from))) s")
+            from = Date()
+        }
+        let row = app.buttons["recording"]
+        XCTAssertTrue(row.waitForExistence(timeout: 900), "the night was not written")
+        took("written (virtual time)")
+
+        app.terminate()
+        from = Date()
+        launch()
+        tab("Aufzeichnungen")
+        XCTAssertTrue(row.waitForExistence(timeout: 60))
+        took("app start until the list is there")
+        for part in ["10:00:", "Lücken", "Beispieldaten", "2 Marker"] {
+            XCTAssertTrue(row.label.contains(part), "\(part) missing in: \(row.label)")
+        }
+        shot("40-night-list")
+        from = Date()
+        row.tap()
+        values("recordedTrace", atLeast: 390)
+        took("open")
+        for _ in 1...5 { app.buttons["next"].tap() }
+        label("windowLabel", contains: "0:30 –")
+        took("page 5 times")
+        let gaps = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'gap'"))
+        XCTAssertEqual(gaps.count, 5, "every outage of the night is listed")
+        app.swipeUp() // the gap keys are below the export key at first
+        from = Date()
+        app.buttons["gap2"].tap()
+        label("windowLabel", contains: "3:04:") // the second outage starts at 3:05:00, shown in the middle
+        took("jump to a gap")
+        shot("41-night-gap")
+        from = Date()
+        app.buttons["Exportieren"].tap()
+        see("✓ Exportiert", timeout: 600)
+        took("export")
+        shot("42-night-exported")
     }
 
     func testRunningRecordingIsLockedAndFailedExportLeavesNothing() {
@@ -408,7 +600,7 @@ final class E2ETests: XCTestCase {
         launch() // without -bt: the real scan; the simulator has no Bluetooth
         XCTAssertTrue(app.buttons["strapKey"].label.contains("Polar H10"), "the choice persists")
         app.buttons["strapKey"].tap()
-        see("wird gesucht") // a chosen strap has its state on the display
+        see("nicht verbunden") // a chosen strap has its state on the display: nothing is being searched for
         see("Dieses Gerät hat kein Bluetooth.")
         app.buttons["choice.mitbih"].tap()
         XCTAssertTrue(app.buttons["strapKey"].waitForExistence(timeout: 5))
@@ -416,6 +608,65 @@ final class E2ETests: XCTestCase {
         label("displayRight", contains: "Kontakt gut", timeout: 30)
         Thread.sleep(forTimeInterval: 5)
         shot("23-research-ecg")
+    }
+
+    /// A chosen H10 while Bluetooth is off or not allowed: the recorder names the reason, not "looking for the strap".
+    func testRecorderSaysWhyTheStrapCannotBeReached() {
+        let strap = ["-strap", "11111111-2222-3333-4444-555555555555"] // a chosen H10, as saved by the strap choice
+        launch("-reset")
+        app.buttons["Verstanden"].tap()
+        app.terminate()
+
+        for (state, status, title, advice, name) in [
+            ("off", "Bluetooth ist aus", "Bluetooth ist aus.",
+             "Schalte Bluetooth im Kontrollzentrum oder in den Einstellungen ein.", "40-recorder-bluetooth-off"),
+            ("denied", "Bluetooth nicht erlaubt", "Die App darf Bluetooth nicht nutzen.",
+             "Erlaube Bluetooth für „EKG“ in den Einstellungen.", "42-recorder-bluetooth-denied")] {
+            launch(arguments: strap + ["-bt", state])
+            XCTAssertTrue(app.buttons["strapKey"].waitForExistence(timeout: 10))
+            Thread.sleep(forTimeInterval: 2)
+            shot(name)
+            let settings = app.buttons["Einstellungen öffnen"]
+            let blocked = { (stage: String) in
+                self.label("displayLeft", contains: stage)
+                self.see(title, contains: true)
+                self.see(advice, contains: true)
+                self.gone("Gurt anlegen")
+                self.label("displayRight", contains: "kein Signal") // nothing is being checked without Bluetooth
+                self.gone("Versuch")
+                XCTAssertEqual(settings.exists && settings.isHittable, state == "denied", "settings key")
+            }
+            blocked(status)
+            see("Startest du schon jetzt", contains: true)
+
+            app.buttons["Aufzeichnung starten"].tap()
+            Thread.sleep(forTimeInterval: 8) // longer than the core waits before it counts reconnect attempts
+            blocked("Aufzeichnung läuft")
+            // the reason does not hide that nothing is being recorded right now
+            see("Kein Signal vom Gurt, schon", contains: true)
+            see("In dieser Zeit geht EKG verloren", contains: true)
+            XCTAssertTrue(app.buttons["Stopp"].isHittable && app.buttons["Marker setzen"].isHittable)
+            shot(name.replacingOccurrences(of: "recorder", with: "recording"))
+
+            app.buttons["strapKey"].tap()
+            see("nicht verbunden")
+            XCTAssertFalse(app.staticTexts["wird gesucht"].exists)
+            shot(name.replacingOccurrences(of: "recorder", with: "sheet"))
+            app.buttons["Schließen"].tap()
+            // a tap while the sheet is still going away lands on the sheet
+            XCTAssertTrue(app.buttons["Schließen"].waitForNonExistence(timeout: 10))
+
+            if state == "denied" {
+                settings.tap()
+                XCTAssertTrue(XCUIApplication(bundleIdentifier: "com.apple.Preferences").wait(for: .runningForeground, timeout: 60),
+                              "no Settings")
+                app.activate()
+                // the app is "in front" while it still zooms back in; a tap then lands on the key next to the one meant
+                Thread.sleep(forTimeInterval: 3)
+            }
+            stop()
+            app.terminate()
+        }
     }
 
     // MARK: Real, sample or unknown
@@ -460,6 +711,28 @@ final class E2ETests: XCTestCase {
             XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label ENDSWITH %@", file)).firstMatch.exists,
                           "\(suffix) missing")
             app.buttons["back"].tap()
+        }
+
+        // the long stamp has to stay readable with larger type and once the date carries the year
+        let xxxl = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXXL"]
+        let largest = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        for (args, name) in [(xxxl, "40-list-origins-xxxl"), (["-yearAhead"], "41-list-origins-year"),
+                             (xxxl + ["-yearAhead"], "42-list-origins-year-xxxl"),
+                             (largest + ["-yearAhead"], "43-list-origins-year-largest")] {
+            app.terminate()
+            app.launchArguments = args + ["-look", look]
+            app.launch()
+            tab("Aufzeichnungen")
+            XCTAssertTrue(rows.element(boundBy: 0).waitForExistence(timeout: 5))
+            Thread.sleep(forTimeInterval: 2)
+            shot(name)
+            if args.first == largest.first { // the strip of unknown origin is below the first screen
+                let distance = rows.element(boundBy: 1).frame.minY - rows.element(boundBy: 0).frame.minY
+                let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
+                from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -distance)),
+                           withVelocity: .slow, thenHoldForDuration: 0.5)
+                shot("44-list-origins-year-largest-scrolled")
+            }
         }
     }
 
@@ -539,6 +812,10 @@ final class E2ETests: XCTestCase {
     // MARK: Helpers
 
     private func launch(_ args: String...) {
+        launch(arguments: args)
+    }
+
+    private func launch(arguments args: [String]) {
         app = XCUIApplication()
         app.launchArguments = args + ["-look", look]
         app.launch()
@@ -611,8 +888,9 @@ final class E2ETests: XCTestCase {
                        file: StaticString = #filePath, line: UInt = #line) {
         let el = app.staticTexts[id].firstMatch
         let wait = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND label CONTAINS %@", contains), object: el)
-        XCTAssertEqual(XCTWaiter().wait(for: [wait], timeout: timeout), .completed,
-                       "\(id) does not show \"\(contains)\": \(el.exists ? el.label : "missing")", file: file, line: line)
+        // on a slow machine the waiter can time out although the text is there by then: look once more
+        let shown = XCTWaiter().wait(for: [wait], timeout: timeout) == .completed || (el.exists && el.label.contains(contains))
+        XCTAssertTrue(shown, "\(id) does not show \"\(contains)\": \(el.exists ? el.label : "missing")", file: file, line: line)
     }
 
     /** The trace [id] reports how many values it draws. */

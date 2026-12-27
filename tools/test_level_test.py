@@ -74,18 +74,19 @@ class Selection(unittest.TestCase):
 
 class Gate(unittest.TestCase):
     def needs(self, level, **results):
-        jobs = {'scope': 'success', 'docs': 'success', 'core': 'success', 'ios': 'success'} | results
+        jobs = {'scope': 'success', 'docs': 'success', 'core': 'success', 'transfer': 'success', 'ios': 'success'} | results
         needs = {name: {'result': result, 'outputs': {}} for name, result in jobs.items()}
         needs['scope']['outputs'] = {'level': level}
         return needs
 
     def test_skipped_on_purpose_is_green(self):
-        self.assertEqual(t.gate(self.needs('docs', core='skipped', ios='skipped')), [])
-        self.assertEqual(t.gate(self.needs('small', core='skipped')), [])
+        self.assertEqual(t.gate(self.needs('docs', core='skipped', transfer='skipped', ios='skipped')), [])
+        self.assertEqual(t.gate(self.needs('small', core='skipped', transfer='skipped')), [])
         self.assertEqual(t.gate(self.needs('full')), [])
 
     def test_missing_failed_or_cancelled_is_red(self):
         self.assertTrue(t.gate(self.needs('full', core='skipped')))
+        self.assertTrue(t.gate(self.needs('full', transfer='skipped')))
         self.assertTrue(t.gate(self.needs('small', ios='skipped')))
         self.assertTrue(t.gate(self.needs('small', core='cancelled')))
         self.assertTrue(t.gate(self.needs('docs', docs='failure')))
