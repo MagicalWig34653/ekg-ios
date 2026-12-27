@@ -818,7 +818,7 @@ final class E2ETests: XCTestCase {
 
     /** Sample data with a disturbed stretch now and then: live and afterwards, raw and cleaned. */
     func testCleanedViewLiveAndSaved() {
-        launch("-reset", "-shake", "-cleanSeconds", "3")
+        launch("-reset", "-shake", "-cleanSeconds", "10") // long enough to catch "being cleaned" on a slow runner
         app.buttons["Verstanden"].tap()
         label("displayRight", contains: "Kontakt gut", timeout: 30)
         app.buttons["Aufzeichnung starten"].tap()
