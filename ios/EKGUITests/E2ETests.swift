@@ -828,8 +828,13 @@ final class E2ETests: XCTestCase {
         see("✓ Exportiert", timeout: 30)
         shot("32-large-type-exported")
         let view = app.buttons["viewReport"]
-        for _ in 1...4 where !view.isHittable { app.swipeUp() }
-        XCTAssertTrue(view.isHittable && app.buttons["Teilen"].isHittable)
+        // "hittable" is not enough: the row must be fully above the bar with the export key
+        let share = app.buttons["Teilen"]
+        for _ in 1...6 where view.frame.maxY > share.frame.minY - 12 { app.swipeUp(velocity: .slow) }
+        XCTAssertLessThanOrEqual(view.frame.maxY, share.frame.minY - 12, "the report row stays behind the bar")
+        XCTAssertTrue(view.isHittable && share.isHittable)
+        // under the file name, not squeezed beside it
+        XCTAssertEqual(view.staticTexts["Ansehen"].frame.minX, view.frame.minX, accuracy: 8, "name and key share one line")
         shot("33-large-type-report-row")
     }
 
