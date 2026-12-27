@@ -22,6 +22,7 @@ Entscheidungen zu Dateiformat, Ablauf und Kern stehen in `karoo/docs/entscheidun
 | 26.12.2026 | CI in drei Stufen (`tools/test_level.py`, Sammel-Job `test-scope (…)`), nachts `nightly.yml`. „Klein“ sind nur `ListView`, `RecordView`, `StrapView`, `LivePaper`, `Haptics`, `SystemHaptics` und ihre zwei Testdateien; alles andere ist voll, auch `DetailView` (Löschen), `AppModel`, `Bluetooth` (Rechte), `Paper` und `Theme` (gemeinsam genutzt) | Linos Regel vom 25.12. (Karte DCDF05FC): Kleinkram nicht eine Stunde testen, im Zweifel voll |
 | 26.12.2026 | Ein Lauf von Hand macht weiter die Review-Bilder; der volle Lauf von Hand ist `what=full` (so startet ihn auch `nightly.yml`) | ergänzt den Eintrag vom 24.12. |
 | 26.12.2026 | `tools/ios-e2e.sh` startet den Simulator, während gebaut wird, und testet erst, wenn er fertig ist | der Start allein dauerte bei GitHub rund 2,5 Minuten; „Klein“ soll höchstens 10 dauern |
+| 27.12.2026 | `tools/ios-e2e.sh` baut gegen das generische Simulator-Ziel und nutzt erst zum Testen die ID des gestarteten Geräts. Gezielte Tests von Aufnahme, LivePaper und Haptik starten den Karoo-Testserver nur bei einer Auswahl, die ihn benötigen kann | In PR #26 dauerte der Mac-Job 19:02 min, davon 14:49 min Build und nur 70 s in Testfällen. Die gewählten Tests und der volle Transferlauf bleiben gleich |
 | 26.12.2026 | Die App baut keine Images, darum gibt es kein `:latest` zu schützen; ein TestFlight-Build kommt nur von einem Commit mit grünem `test-scope (full)` | Release-Regel aus dem Testumfang |
 
 ## Oberfläche „Fusion“ (ab Build 2)
