@@ -140,6 +140,8 @@ class IOSBuildSetup(unittest.TestCase):
                 self.assertEqual((root / 'karoo-started').is_file(), expect_karoo)
                 build_args = (root / 'build').read_text().splitlines()
                 self.assertIn('generic/platform=iOS Simulator', build_args)
+                self.assertIn(f'ARCHS={os.uname().machine}', build_args)
+                self.assertNotIn('-arch', build_args)
                 for selector in selectors:
                     self.assertIn(selector, build_args)
 
