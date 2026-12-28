@@ -60,10 +60,14 @@ final class KarooLink: @unchecked Sendable {
             try await link.connect(pin, patience)
             // the Karoo only takes a signature for exactly this connection, this Karoo and this QR code
             guard let nonce = (try await link.read()["nonce"] as? String).flatMap({ Data(base64Encoded: $0) }), nonce.count == 32 else { throw TransferError.damaged }
-            var hello: [String: Any] = [
-                "key": try key.publicKey().base64EncodedString(), "name": name,
-                "signature": try key.sign(Data("ekg-transfer-1".utf8) + nonce + fingerprint + (code ?? Data())).base64EncodedString(),
-            ]
+            var hello: [String: Any] = ["name": name]
+            do {
+                hello["key"] = try key.publicKey().base64EncodedString()
+                hello["signature"] = try key.sign(Data("ekg-transfer-1".utf8) + nonce + fingerprint + (code ?? Data())).base64EncodedString()
+            } catch {
+                karooLog.error("phone key unusable: \(errorKind(error), privacy: .public)")
+                throw TransferError.noKey
+            }
             hello["code"] = code?.base64EncodedString()
             _ = try await link.ask(hello)
             if case let .hostPort(host, port)? = link.connection.currentPath?.remoteEndpoint, case let .ipv4(ip) = host {
@@ -168,7 +172,12 @@ final class KarooLink: @unchecked Sendable {
 
     func received(_ r: KarooRecording) async throws { _ = try await ask(["op": "received", "id": r.id, "sha256": r.sha256]) }
 
-    func unpair() async throws { _ = try await ask(["op": "unpair"]) }
+    /// `reason` "not_saved": this iPhone cannot keep the pairing, and the Karoo says so.
+    func unpair(reason: String? = nil) async throws {
+        var request: [String: Any] = ["op": "unpair"]
+        request["reason"] = reason
+        _ = try await ask(request)
+    }
 
     // MARK: Messages
 

@@ -63,13 +63,29 @@ final class KarooTests: XCTestCase {
         // a ride on the Karoo: it does not answer; afterwards the new recording comes without a tap
         try karoo("ride on")
         app.buttons["karooKey"].tap()
-        label("displaySummary", "antwortet nicht", timeout: 40)
+        label("displayRight", "antwortet nicht", timeout: 40) // instead of "gekoppelt", as drawn
+        XCTAssertFalse(display("displaySummary", "label == 'antwortet nicht'").exists, "said once")
         see("Der Karoo antwortet nicht.")
         shot("57-no-answer")
         app.buttons["Schließen"].tap()
         let second = try karoo("ride off")
         try arrives([first, big, second])
         shot("41-from-karoo")
+        // the Karoo is back: the note is gone
+        app.buttons["karooKey"].tap()
+        label("displaySummary", "alle da", timeout: 40)
+        XCTAssertFalse(app.staticTexts["Der Karoo antwortet nicht."].exists)
+        shot("57b-answers-again")
+        app.buttons["Schließen"].tap()
+
+        // lost once and back with nothing new: the note goes away too
+        try karoo("drop 1")
+        app.buttons["karooKey"].tap()
+        label("displayRight", "antwortet nicht", timeout: 40)
+        label("displaySummary", "alle da", timeout: 40)
+        XCTAssertFalse(app.staticTexts["Der Karoo antwortet nicht."].exists)
+        shot("57c-back-nothing-new")
+        app.buttons["Schließen"].tap()
 
         // the pairing survives the end of the app
         launch()
@@ -162,6 +178,32 @@ final class KarooTests: XCTestCase {
         XCTAssertFalse(try karoo.state().paired)
     }
 
+    /// Given up while the Karoo does not answer: nothing about that stays.
+    func testGivenUpWhileNotAnswering() throws {
+        _ = try karoo("add")
+        launch("-reset")
+        open()
+        app.buttons["QR-Code scannen"].tap()
+        try hold(try karoo("pair"))
+        label("displayBig", "1 Aufzeichnung von dort", timeout: 30)
+        try karoo("leave")
+        try hold("")
+        try karoo("ride on")
+        let note = app.staticTexts["Der Karoo antwortet nicht."]
+        label("displayRight", "antwortet nicht", timeout: 40)
+        let automatic = app.switches.firstMatch
+        automatic.switches.firstMatch.tap()
+        see("aus: Neue kommen erst")
+        XCTAssertFalse(note.exists)
+        automatic.switches.firstMatch.tap()
+        label("displayRight", "antwortet nicht", timeout: 40)
+        app.buttons["Kopplung aufheben …"].tap()
+        app.alerts.buttons["Kopplung aufheben"].tap()
+        label("displayRight", "nicht gekoppelt")
+        XCTAssertFalse(note.exists)
+        shot("57d-given-up-while-not-answering")
+    }
+
     /// A pairing QR code of a stranger must not take the place of the own Karoo without a word.
     func testAnotherPairingAsksFirst() throws {
         _ = try karoo("add")
@@ -177,7 +219,8 @@ final class KarooTests: XCTestCase {
         XCTAssertTrue(app.alerts["Kopplung ersetzen?"].waitForExistence(timeout: 10))
         shot("79-replace-pairing")
         app.alerts.buttons["Abbrechen"].tap()
-        label("displayRight", "gekoppelt")
+        // still paired; the Karoo showing the new code may not answer the old pairing meanwhile
+        XCTAssertTrue(display("displayRight", "label IN {'gekoppelt', 'antwortet nicht'}").waitForExistence(timeout: 15))
         XCTAssertEqual(try karoo.state().paired, true)
         app.buttons["QR-Code scannen"].tap()
         XCTAssertTrue(app.alerts["Kopplung ersetzen?"].waitForExistence(timeout: 10))
@@ -249,7 +292,8 @@ final class KarooTests: XCTestCase {
         let reasons = [("used", "Diesen QR-Code hat schon ein anderes iPhone benutzt."), ("unreachable", "Gast-WLANs trennen Geräte oft voneinander."),
                        ("noWifi", "Dieses iPhone ist in keinem WLAN."), ("denied", "Der Karoo nimmt diesen QR-Code nicht an."),
                        ("anotherDevice", "Hier antwortet ein anderes Gerät als der Karoo."), ("gone", "Diese Aufzeichnung gibt es am Karoo nicht mehr."),
-                       ("damaged", "Die Aufzeichnung kam nicht unversehrt an."), ("noSpace", "Kein Platz mehr auf dem iPhone.")]
+                       ("damaged", "Die Aufzeichnung kam nicht unversehrt an."), ("notSaved", "Das iPhone konnte die Kopplung nicht speichern."), ("noKey", "Das iPhone konnte seinen Schlüssel nicht benutzen."),
+                       ("noSpace", "Kein Platz mehr auf dem iPhone.")]
         launch("-reset", "-karooFails", reasons.map(\.0).joined(separator: ",") + ",localNetworkForbidden")
         open()
         try hold(try karoo("one \(id)"))
@@ -257,7 +301,7 @@ final class KarooTests: XCTestCase {
             app.buttons["QR-Code scannen"].tap()
             see(words)
             label("displaySummary", "noch nichts übertragen")
-            shot("\(65 + n)-\(name)")
+            shot(name == "notSaved" || name == "noKey" ? "72-\(name)" : "\(name == "noSpace" ? 72 : 65 + n)-\(name)")
         }
         app.buttons["Noch einmal versuchen"].tap() // after making room
         see("Die App darf dein WLAN nicht nutzen.")

@@ -1,6 +1,11 @@
+import os
 import Foundation
 
 /** Why nothing (more) came from the Karoo. Every case has its own words in the app. */
+/// Only the kind of an error and never what it was about: nothing personal gets into the log.
+let karooLog = Logger(subsystem: "de.linolaske.ekg", category: "karoo")
+func errorKind(_ e: Error) -> String { "\((e as NSError).domain) \((e as NSError).code)" }
+
 public enum TransferError: String, Error {
     /// The QR code belongs to something else.
     case notFromKaroo
@@ -27,6 +32,10 @@ public enum TransferError: String, Error {
     /// What arrived is not what the Karoo sent, or no recording.
     case damaged
     case noSpace
+    /// The pairing worked, and this iPhone could not keep it.
+    case notSaved
+    /// This iPhone could not make or use its own key.
+    case noKey
 }
 
 /** What the QR code on the screen of the Karoo says. The layout is described in karoo/transfer, QrCode.kt. */

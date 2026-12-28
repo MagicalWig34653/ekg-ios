@@ -92,6 +92,7 @@ Helles Gerätegehäuse mit erhabenen Tasten, schwarze Punktanzeige, laufendes Sc
 | 24.12.2026 | Kommt die App aus den Einstellungen oder der Netzwerk-Frage von iOS zurück, versucht sie denselben QR-Code noch einmal | iOS sagt nicht, wann die Frage beantwortet ist; sonst bliebe „Netzwerk gesperrt“ stehen, obwohl es erlaubt wurde |
 | 24.12.2026 | Die Kamera zeigt, wo das Objektiv in der Nähe unscharf ist, zweifach vergrößert | der QR-Code am Karoo ist nur 3 cm breit; so hält man das iPhone von selbst weiter weg |
 | 24.12.2026 | Im Simulator steht der Text des QR-Codes in einer Datei (`-cameraFile`, nur im Debug-Build) | er hat keine Kamera; alles hinter der Kamera läuft im Test wie auf dem Gerät |
+| 27.12.2026 | Gekoppelt und der Karoo antwortet nicht: das Display sagt „antwortet nicht“ oben rechts anstelle von „gekoppelt“, unten rechts steht dann nichts | angenommener Entwurf 09 der Übertragung (Karte C9E151C1); die anderen Gründe bleiben unten rechts, für sie ist nichts anderes gezeichnet |
 
 ## Prüfung bei GitHub
 
@@ -114,3 +115,17 @@ Helles Gerätegehäuse mit erhabenen Tasten, schwarze Punktanzeige, laufendes Sc
 | Datum | Entscheidung | Grund |
 |---|---|---|
 | 26.12.2026 | Das Blättern auf der aufgezeichneten Kurve ist ein UIKit-Wischer (`SidewaysSwipe`), der nur bei seitwärts gehendem Finger beginnt; kein SwiftUI-`DragGesture`, auch nicht als `simultaneousGesture` | beide hielten langsames und sehr schnelles Wischen nach oben vom Scrollen ab (gemessen am Simulator, iOS 27.3); so war main am 26.12. rot (Lauf 51993090101) |
+
+## Macs gebündelt
+
+| Datum | Entscheidung | Grund |
+|---|---|---|
+| 27.12.2026 | Macs only in started runs: push and pull request run the Linux check (`linux-check (…)`), Mac jobs run on `bundle/**` (started by the shared start queue, five Macs for all repos), at night, before a release or by hand. | Waits of up to 16 h at GitHub; nothing is merged without a green bundle run. |
+
+## Nach dem Koppeln (27.12.2026)
+
+| Datum | Entscheidung | Grund |
+|---|---|---|
+| 27.12.2026 | Ist der Karoo direkt nach dem Start des Abholens nicht da, versucht es das iPhone 8 s lang alle 0,5 s still weiter, erst dann sagt es etwas | Nach dem Koppeln war er kurz weg oder auf neuem Port, die Meldung stand sofort und der nächste Versuch kam erst nach 20 s |
+| 28.12.2026 | Gekoppelt und nichts zu erreichen heißt weiter „antwortet nicht“, wie im angenommenen Entwurf; neu ist nur das stille Nachfragen davor (ersetzt „wartet“ vom 27.12.) | Lino am 28.12.: Der Wortlaut bleibt „antwortet nicht“ |
+| 27.12.2026 | Kann das iPhone die Kopplung nicht speichern oder seinen Schlüssel nicht benutzen, sagt es genau das (statt „Die Verbindung ist weg“) und meldet dem Karoo beim Abmelden „not_saved“; im Log steht nur die Fehlerart | Beides kann nur am echten Gerät passieren und war nicht zu erkennen |
