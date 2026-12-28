@@ -29,7 +29,8 @@ cleanup() {
     kill "$KAROO" 2>/dev/null || true
   fi
   rm -r "$WORK"
-  if [ -n "$UDID" ]; then
+  # a GitHub runner is thrown away afterwards: nothing to tidy up there, and it costs up to minutes
+  if [ -n "$UDID" ] && [ -z "${GITHUB_ACTIONS:-}" ]; then
     xcrun simctl shutdown "$UDID" >/dev/null 2>&1 || true
     xcrun simctl delete "$UDID"
   fi
@@ -59,20 +60,22 @@ print((preferred(runtime) or phones(runtime)[-1:])[0], runtime["identifier"])')
 echo "Simulator: $DEVICE, $RUNTIME, look: ${EKG_LOOK:-light}"
 UDID=$(xcrun simctl create "EKG E2E $$" "$DEVICE" "$RUNTIME")
 status=0
-run_xcodebuild() {
-  xcodebuild "$@" -project ios/EKG.xcodeproj -scheme EKG \
-    -derivedDataPath "${EKG_DERIVED_DATA:-ios/build/dd}" -parallel-testing-enabled NO
-}
+DD="${EKG_DERIVED_DATA:-ios/build/dd}"
 # Build first, boot afterwards: a freshly created simulator takes all three cores of a GitHub runner for minutes, and a
 # build next to it takes several times as long (docs/entscheidungen.md, 28.12.2026).
 # The "Seconds until …" lines give the time since the start of the script.
 echo "Seconds until build: $SECONDS"
-run_xcodebuild build-for-testing -destination "generic/platform=iOS Simulator" "ARCHS=$(uname -m)" "$@"
+xcodebuild build-for-testing -project ios/EKG.xcodeproj -scheme EKG -derivedDataPath "$DD" -parallel-testing-enabled NO \
+  -destination "generic/platform=iOS Simulator" "ARCHS=$(uname -m)" "$@"
+# Tests start from the newest built bundle: with -project, xcodebuild resolves the packages a second time, which took
+# three minutes on a busy runner (run 52129742008).
+# shellcheck disable=SC2012 # file names written by Xcode
+XCTESTRUN=$(ls -t "$DD"/Build/Products/*.xctestrun | head -1)
 echo "Seconds until boot: $SECONDS"
 xcrun simctl bootstatus "$UDID" -b >/dev/null
 echo "Seconds until tests: $SECONDS"
 TEST_RUNNER_NIGHT="${EKG_NIGHT:-}" TEST_RUNNER_LOOK="${EKG_LOOK:-light}" TEST_RUNNER_KAROO_CONTROL="$KAROO_CONTROL" TEST_RUNNER_SHOTS_DIR="${EKG_SHOTS_DIR:-$ROOT/ios/build/shots}" \
-  run_xcodebuild test-without-building -destination "id=$UDID" -collect-test-diagnostics never "$@" || status=$?
+  xcodebuild test-without-building -xctestrun "$XCTESTRUN" -parallel-testing-enabled NO -destination "id=$UDID" -collect-test-diagnostics never "$@" || status=$?
 echo "Seconds until checks: $SECONDS"
 
 # every export in the app's documents folder must match its checksum and be readable as EDF+

@@ -175,9 +175,15 @@ class IOSBuildSetup(unittest.TestCase):
                         create) echo simulated-device ;;
                         bootstatus) echo boot >> "$RUNNER_LOG/calls" ;;
                         get_app_container) exit 1 ;;
+                        shutdown|delete) echo "$2" >> "$RUNNER_LOG/calls" ;;
                     esac""",
                     'bin/xcodebuild': '''echo "$1" >> "$RUNNER_LOG/calls"
-                        [ "$1" != build-for-testing ] || printf "%s\\n" "$@" > "$RUNNER_LOG/build"''',
+                        if [ "$1" = build-for-testing ]; then
+                            printf "%s\\n" "$@" > "$RUNNER_LOG/build"
+                            mkdir -p "$EKG_DERIVED_DATA/Build/Products" && touch "$EKG_DERIVED_DATA/Build/Products/EKG.xctestrun"
+                        else
+                            printf "%s\\n" "$@" > "$RUNNER_LOG/test"
+                        fi''',
                 }
                 for name, body in commands.items():
                     command = root / name
@@ -189,10 +195,13 @@ class IOSBuildSetup(unittest.TestCase):
                         'PATH': f'{root}/bin:{os.environ["PATH"]}',
                         'JAVA_HOME': folder,
                         'RUNNER_LOG': folder,
+                        'EKG_DERIVED_DATA': f'{folder}/dd',
+                        'GITHUB_ACTIONS': 'true',
                     },
                     capture_output=True, text=True, timeout=10,
                 )
                 self.assertEqual(run.returncode, 1, run.stdout + run.stderr)
+                # the runner is thrown away afterwards: no time is spent shutting the device down
                 # a booting simulator takes the runner's three cores: nothing is built while it starts
                 self.assertEqual((root / 'calls').read_text().split(),
                                  ['build-for-testing', 'boot', 'test-without-building'])
@@ -201,6 +210,12 @@ class IOSBuildSetup(unittest.TestCase):
                 self.assertIn('generic/platform=iOS Simulator', build_args)
                 self.assertIn(f'ARCHS={os.uname().machine}', build_args)
                 self.assertNotIn('-arch', build_args)
+                # tests start from the built bundle: opening the project would resolve its packages a second time
+                test_args = (root / 'test').read_text().splitlines()
+                self.assertIn(f'{folder}/dd/Build/Products/EKG.xctestrun', test_args)
+                self.assertNotIn('-project', test_args)
+                for selector in selectors:
+                    self.assertIn(selector, test_args)
                 for selector in selectors:
                     self.assertIn(selector, build_args)
 
