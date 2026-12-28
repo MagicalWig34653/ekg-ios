@@ -75,6 +75,53 @@ class Selection(unittest.TestCase):
                     self.assertRegex(sources[suite], rf'func {re.escape(method)}\(', name)
 
 
+class Bundle(unittest.TestCase):
+    """A bundle gets its Mac run by hand (workflow_dispatch): the level follows everything it adds to main."""
+
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.root)
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(self.root)
+        self.git('init', '-qb', 'main')
+        self.commit('ios/EKG/LivePaper.swift', 'one')
+        self.git('update-ref', 'refs/remotes/origin/main', 'HEAD')
+
+    def git(self, *args):
+        subprocess.run(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', *args], check=True, capture_output=True)
+
+    def commit(self, path, text):
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+        Path(path).write_text(text)
+        self.git('add', '-A')
+        self.git('commit', '-qm', text)
+
+    def level(self, ref, labelled=()):
+        paths = t.changed_paths('workflow_dispatch', {}, ref)
+        return t.select(paths, force=t.holds_labelled_change(ref, labelled))['level']
+
+    def test_small_bundle_runs_only_the_affected_tests(self):
+        self.commit('ios/EKG/LivePaper.swift', 'two')
+        self.commit('ios/EKG/ListView.swift', 'three')
+        self.assertEqual(self.level('refs/heads/bundle/2026-12-28-1'), 'small')
+
+    def test_one_risky_change_makes_the_bundle_full(self):
+        self.commit('tools/ios-e2e.sh', 'two')
+        self.commit('ios/EKG/LivePaper.swift', 'three')
+        self.assertEqual(self.level('refs/heads/bundle/2026-12-28-1'), 'full')
+
+    def test_labelled_pull_request_in_the_bundle_is_full(self):
+        self.commit('ios/EKG/LivePaper.swift', 'two')
+        head = subprocess.run(['git', 'rev-parse', 'HEAD'], capture_output=True, text=True, check=True).stdout.strip()
+        self.assertEqual(self.level('refs/heads/bundle/x', labelled=[head]), 'full')
+        self.assertEqual(self.level('refs/heads/bundle/x', labelled=['0' * 40]), 'small')
+
+    def test_main_and_other_branches_stay_full_by_hand(self):
+        self.commit('ios/EKG/LivePaper.swift', 'two')
+        self.assertEqual(self.level('refs/heads/main'), 'full')
+        self.assertEqual(self.level('refs/heads/brain/something'), 'full')
+
+
 class Gate(unittest.TestCase):
     def needs(self, level, **results):
         jobs = {'scope': 'success', 'docs': 'success', 'core': 'success', 'transfer': 'success', 'ios': 'success'} | results

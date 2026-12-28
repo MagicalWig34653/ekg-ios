@@ -82,6 +82,9 @@ def gate(needs, mac_run=True):
             if info['result'] != 'success' and (job in required or info['result'] != 'skipped')]
 
 
+BUNDLE = 'refs/heads/bundle/'
+
+
 def _git(*args):
     out = subprocess.run(['git', *args], capture_output=True, check=True)
     return [p for p in out.stdout.decode().split('\0') if p]
@@ -97,7 +100,19 @@ def changed_paths(event_name, event, ref):
             return _git(*diff, event['before'], event['after'])
         except (subprocess.CalledProcessError, KeyError):
             return []                                   # new branch or rewritten history
-    return []                                           # manual and nightly runs
+    if event_name == 'workflow_dispatch' and ref.startswith(BUNDLE):
+        try:
+            return _git(*diff, 'origin/main...HEAD')    # the Mac run of a bundle: everything it adds to main
+        except subprocess.CalledProcessError:
+            return []
+    return []                                           # other manual runs and nightly runs
+
+
+def holds_labelled_change(ref, heads):
+    """A bundle holding the head of a pull request labelled `full-tests` runs everything."""
+    return ref.startswith(BUNDLE) and any(
+        subprocess.run(['git', 'merge-base', '--is-ancestor', head, 'HEAD'], capture_output=True).returncode == 0
+        for head in heads)
 
 
 def _gh(*args):
@@ -132,8 +147,13 @@ def main(argv):
         with open(os.environ['GITHUB_EVENT_PATH']) as handle:
             event = json.load(handle)
         labels = [label['name'] for label in event.get('pull_request', {}).get('labels', [])]
-        paths = changed_paths(os.environ['GITHUB_EVENT_NAME'], event, os.environ['GITHUB_REF'])
-        got = select(paths, force='full-tests' in labels)
+        name, ref = os.environ['GITHUB_EVENT_NAME'], os.environ['GITHUB_REF']
+        paths = changed_paths(name, event, ref)
+        heads = []
+        if name == 'workflow_dispatch' and ref.startswith(BUNDLE):
+            heads = _gh('pr', 'list', '--state', 'open', '--label', 'full-tests', '--limit', '100',
+                        '--json', 'headRefOid', '--jq', '.[].headRefOid').split()
+        got = select(paths, force='full-tests' in labels or holds_labelled_change(ref, heads))
         lines = f'level={got["level"]}\nlooks={json.dumps(got["looks"])}\ntests={" ".join(got["tests"])}\n'
         print(lines, end='')
         with open(os.environ['GITHUB_OUTPUT'], 'a') as handle:

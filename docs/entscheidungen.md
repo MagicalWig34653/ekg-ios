@@ -121,6 +121,7 @@ Helles Gerätegehäuse mit erhabenen Tasten, schwarze Punktanzeige, laufendes Sc
 | Datum | Entscheidung | Grund |
 |---|---|---|
 | 27.12.2026 | Macs only in started runs: push and pull request run the Linux check (`linux-check (…)`), Mac jobs run on `bundle/**` (started by the shared start queue, five Macs for all repos), at night, before a release or by hand. | Waits of up to 16 h at GitHub; nothing is merged without a green bundle run. |
+| 28.12.2026 | A Mac run started by hand on `bundle/**` selects the level from everything the bundle adds to `main` (label `full-tests` on one of its open pull requests: full). Every other ref, the night and a release stay full. | Since 27.12. every Mac run was full, so a small change could not be checked in 10 min; the bundling rule already says a bundle runs the affected areas. |
 
 ## Nach dem Koppeln (27.12.2026)
 

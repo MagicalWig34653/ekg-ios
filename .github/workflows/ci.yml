@@ -13,12 +13,13 @@ on:
   workflow_dispatch:
     inputs:
       what:
-        description: Review pictures or the full test run
+        description: Review pictures or the tests (a bundle runs the level of its changes, every other ref everything)
         type: choice
         options: [pictures, full]
         default: pictures
 permissions:
   contents: read
+  pull-requests: read # a bundle looks for the label `full-tests` on its pull requests
 concurrency:
   # the event is part of the group: a manual run must not cancel the push run of the same branch.
   # Every commit on main keeps its run.
@@ -36,9 +37,12 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          fetch-depth: ${{ github.event_name == 'push' && 0 || 2 }}
+          # push compares with the state before, the Mac run of a bundle with main
+          fetch-depth: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && 0 || 2 }}
       - run: python3 -I tools/test_level_test.py
       - id: select
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: python3 -I tools/test_level.py select
   docs:
     name: Links and secrets
