@@ -191,8 +191,9 @@ private struct Report {
             table(g, rows: 0..<min(firstPageRows, markers.count), top: 114)
         }
 
-        text("Marker hast du selbst gesetzt, die App sucht keine Stellen. Puls je 10 s; in einem Abschnitt mit Lücke oder "
-             + "schlechtem Signal gibt es keinen Wert, dort ist die Linie unterbrochen.", margin, 174, 8.5)
+        text("Marker hast du selbst gesetzt, die App sucht keine Stellen.", margin, 169.5, 8.5)
+        text("Puls je 10 s; in einem Abschnitt mit Lücke oder schlechtem Signal gibt es keinen Wert, dort ist die Linie unterbrochen.",
+             margin, 174, 8.5)
         text("Grau = Lücke (keine Werte empfangen). Schraffiert = schlechtes Signal (flach oder stark verrauscht).", margin, 178.5, 8.5)
         if !gaps.isEmpty { text("Lücken: " + list(gaps) { "\(time($0.lowerBound)) (\(length($0.count)))" }, margin, 183, 8.5) }
         if !input.poor.isEmpty {
@@ -215,7 +216,7 @@ private struct Report {
     }
 
     private func chart(_ g: CGContext) {
-        let left = margin + 10, right = rightEdge - 4, top: CGFloat = 65, bottom: CGFloat = 104
+        let left = margin + 10, right = rightEdge - 6, top: CGFloat = 65, bottom: CGFloat = 104
         let known = pulse.compactMap(\.bpm)
         let low = (((known.min() ?? 60) - 5) / 20).rounded(.down) * 20
         let high = max(low + 40, (((known.max() ?? 100) + 5) / 20).rounded(.up) * 20)
