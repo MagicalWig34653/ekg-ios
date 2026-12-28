@@ -60,7 +60,7 @@ final class KarooTests: XCTestCase {
         shot("56-paired")
         app.buttons["Schließen"].tap()
 
-        // a ride on the Karoo: nothing comes, said calmly; afterwards the new recording comes without a tap
+        // a ride on the Karoo: it does not answer; afterwards the new recording comes without a tap
         try karoo("ride on")
         app.buttons["karooKey"].tap()
         label("displayRight", "antwortet nicht", timeout: 40) // instead of "gekoppelt", as drawn
@@ -71,19 +71,19 @@ final class KarooTests: XCTestCase {
         let second = try karoo("ride off")
         try arrives([first, big, second])
         shot("41-from-karoo")
-        // the Karoo is back: nothing about waiting any more
+        // the Karoo is back: the note is gone
         app.buttons["karooKey"].tap()
         label("displaySummary", "alle da", timeout: 40)
-        XCTAssertFalse(app.staticTexts["Neues kommt, sobald EKG am Karoo offen ist."].exists)
+        XCTAssertFalse(app.staticTexts["Der Karoo antwortet nicht."].exists)
         shot("57b-answers-again")
         app.buttons["Schließen"].tap()
 
         // lost once and back with nothing new: the note goes away too
         try karoo("drop 1")
         app.buttons["karooKey"].tap()
-        label("displaySummary", "wartet", timeout: 40)
+        label("displayRight", "antwortet nicht", timeout: 40)
         label("displaySummary", "alle da", timeout: 40)
-        XCTAssertFalse(app.staticTexts["Neues kommt, sobald EKG am Karoo offen ist."].exists)
+        XCTAssertFalse(app.staticTexts["Der Karoo antwortet nicht."].exists)
         shot("57c-back-nothing-new")
         app.buttons["Schließen"].tap()
 
@@ -178,8 +178,8 @@ final class KarooTests: XCTestCase {
         XCTAssertFalse(try karoo.state().paired)
     }
 
-    /// Given up while it waits for the Karoo: nothing about waiting stays.
-    func testGivenUpWhileWaiting() throws {
+    /// Given up while the Karoo does not answer: nothing about that stays.
+    func testGivenUpWhileNotAnswering() throws {
         _ = try karoo("add")
         launch("-reset")
         open()
@@ -189,19 +189,19 @@ final class KarooTests: XCTestCase {
         try karoo("leave")
         try hold("")
         try karoo("ride on")
-        let note = app.staticTexts["Neues kommt, sobald EKG am Karoo offen ist."]
-        label("displaySummary", "wartet", timeout: 40)
+        let note = app.staticTexts["Der Karoo antwortet nicht."]
+        label("displayRight", "antwortet nicht", timeout: 40)
         let automatic = app.switches.firstMatch
         automatic.switches.firstMatch.tap()
         see("aus: Neue kommen erst")
         XCTAssertFalse(note.exists)
         automatic.switches.firstMatch.tap()
-        label("displaySummary", "wartet", timeout: 40)
+        label("displayRight", "antwortet nicht", timeout: 40)
         app.buttons["Kopplung aufheben …"].tap()
         app.alerts.buttons["Kopplung aufheben"].tap()
         label("displayRight", "nicht gekoppelt")
         XCTAssertFalse(note.exists)
-        shot("57d-given-up-while-waiting")
+        shot("57d-given-up-while-not-answering")
     }
 
     /// A pairing QR code of a stranger must not take the place of the own Karoo without a word.
