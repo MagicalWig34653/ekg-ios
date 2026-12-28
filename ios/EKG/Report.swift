@@ -166,9 +166,9 @@ private struct Report {
         }
         // rounded down: 99.6 % is not all of it
         let usable = total == 0 ? 0 : (total - lost - poorSeconds) * 100 / total
-        let tiles = [("Dauer", time(total)), ("Puls Mittel", mean), ("Puls min / max", span), ("Brauchbares Signal", total < 10 * input.rate ? "nicht geprüft" : "\(usable) %"),
+        let tiles = [("Dauer", time(total)), ("Puls Mittel", mean), ("Puls min / max", span), ("Brauchbares Signal", unchecked ? "nicht geprüft" : "\(usable) %"),
                      ("Lücken", lost == 0 ? "keine" : lost < input.rate ? "unter 1 s" : time(lost)),
-                     ("Schlechtes Signal", poorSeconds == 0 ? "keins" : time((poorSeconds + input.rate - 1) / input.rate * input.rate)),
+                     ("Schlechtes Signal", poorSeconds == 0 ? (unchecked ? "nicht geprüft" : "keins") : time((poorSeconds + input.rate - 1) / input.rate * input.rate)),
                      ("Marker", "\(markers.count)")]
         let width = (rightEdge - margin - 6 * 3) / 7
         for (i, tile) in tiles.enumerated() {
@@ -256,6 +256,9 @@ private struct Report {
         }
     }
 
+    /// The contact rule needs 10 s; until then nothing is called good.
+    private var unchecked: Bool { total < 10 * input.rate }
+
     private func table(_ g: CGContext, rows: Range<Int>, top: CGFloat) {
         let columns: [(String, CGFloat)] = [("Nr.", margin + 2), ("Uhrzeit", margin + 32), ("Zeit in der Aufzeichnung", margin + 62),
                                             ("Puls an der Stelle", margin + 120), ("Signal an der Stelle", margin + 165),
@@ -265,7 +268,7 @@ private struct Report {
         for (row, n) in rows.enumerated() {
             let at = markers[n], y = top + 7 + CGFloat(row) * 6.8
             let bpm = pulse.first { $0.range.contains(at) }?.bpm
-            let signal = gaps.contains { $0.contains(at) } ? "Lücke" : input.poor.contains { $0.contains(at) } ? "schlecht" : "brauchbar"
+            let signal = gaps.contains { $0.contains(at) } ? "Lücke" : input.poor.contains { $0.contains(at) } ? "schlecht" : unchecked ? "nicht geprüft" : "brauchbar"
             badge(n + 1, columns[0].1 + 2.5, y + 3.4)
             let cells = [clock(at), time(at), bpm.map { "\(Int($0.rounded()))" } ?? "–", signal, "\(overviewPages + n + 1)"]
             for (cell, column) in zip(cells, columns.dropFirst()) { text(cell, column.1, y + 1.7, 9) }
@@ -281,7 +284,8 @@ private struct Report {
         let row = 10 * input.rate
         let length = min(3 * row, total)
         let from = max(0, min(markers[marker] - length / 2, total - length))
-        text("30 Sekunden um die Stelle · 25 mm/s · 10 mm/mV · Eichzacke = 1 mV · Zahlen unter der Kurve = Abstand der Schläge in ms",
+        let shown = length < 3 * row ? "Ganze Aufzeichnung (\(total / input.rate) s)" : "30 Sekunden um die Stelle"
+        text("\(shown) · 25 mm/s · 10 mm/mV · Eichzacke = 1 mV · Zahlen unter der Kurve = Abstand der Schläge in ms",
              margin, 28, 9)
         text("Ungefiltert, Nulllinie je Zeile ausgerichtet. Farbig und geklammert: 3 s vor und nach deinem Marker.", margin, 32, 9)
         let at = markers[marker]
