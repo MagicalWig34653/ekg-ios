@@ -97,7 +97,7 @@ class Gate(unittest.TestCase):
 
 
 class IOSBuildSetup(unittest.TestCase):
-    def test_build_uses_generic_destination_and_starts_only_needed_fixture(self):
+    def test_build_runs_alone_on_the_generic_destination_and_only_needed_fixtures_start(self):
         cases = [
             (t.select(['ios/EKG/LivePaper.swift'])['tests'], False),
             (['-only-testing:EKGUITests/KarooTests'], True),
@@ -120,8 +120,11 @@ class IOSBuildSetup(unittest.TestCase):
                             "version":"27.3","identifier":"iOS",
                             "supportedDeviceTypes":[{"productFamily":"iPhone","identifier":"iPhone-17e"}]}]}' ;;
                         create) echo simulated-device ;;
+                        bootstatus) echo boot >> "$RUNNER_LOG/calls" ;;
+                        get_app_container) exit 1 ;;
                     esac""",
-                    'bin/xcodebuild': 'printf "%s\\n" "$@" > "$RUNNER_LOG/build"; exit 19',
+                    'bin/xcodebuild': '''echo "$1" >> "$RUNNER_LOG/calls"
+                        [ "$1" != build-for-testing ] || printf "%s\\n" "$@" > "$RUNNER_LOG/build"''',
                 }
                 for name, body in commands.items():
                     command = root / name
@@ -136,7 +139,10 @@ class IOSBuildSetup(unittest.TestCase):
                     },
                     capture_output=True, text=True, timeout=10,
                 )
-                self.assertEqual(run.returncode, 19, run.stdout + run.stderr)
+                self.assertEqual(run.returncode, 1, run.stdout + run.stderr)
+                # a booting simulator takes the runner's three cores: nothing is built while it starts
+                self.assertEqual((root / 'calls').read_text().split(),
+                                 ['build-for-testing', 'boot', 'test-without-building'])
                 self.assertEqual((root / 'karoo-started').is_file(), expect_karoo)
                 build_args = (root / 'build').read_text().splitlines()
                 self.assertIn('generic/platform=iOS Simulator', build_args)

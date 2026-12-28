@@ -58,18 +58,22 @@ runtime = max((r for r in json.load(sys.stdin)["runtimes"] if r["isAvailable"] a
 print((preferred(runtime) or phones(runtime)[-1:])[0], runtime["identifier"])')
 echo "Simulator: $DEVICE, $RUNTIME, look: ${EKG_LOOK:-light}"
 UDID=$(xcrun simctl create "EKG E2E $$" "$DEVICE" "$RUNTIME")
-# Xcode can build for the simulator platform without resolving a device that is still starting.
-xcrun simctl bootstatus "$UDID" -b >/dev/null &
-BOOT=$!
 status=0
 run_xcodebuild() {
   xcodebuild "$@" -project ios/EKG.xcodeproj -scheme EKG \
     -derivedDataPath "${EKG_DERIVED_DATA:-ios/build/dd}" -parallel-testing-enabled NO
 }
+# Build first, boot afterwards: a freshly created simulator takes all three cores of a GitHub runner for minutes, and a
+# build next to it takes several times as long (docs/entscheidungen.md, 28.12.2026).
+# The "Seconds until …" lines give the time since the start of the script.
+echo "Seconds until build: $SECONDS"
 run_xcodebuild build-for-testing -destination "generic/platform=iOS Simulator" "ARCHS=$(uname -m)" "$@"
-wait "$BOOT"
+echo "Seconds until boot: $SECONDS"
+xcrun simctl bootstatus "$UDID" -b >/dev/null
+echo "Seconds until tests: $SECONDS"
 TEST_RUNNER_NIGHT="${EKG_NIGHT:-}" TEST_RUNNER_LOOK="${EKG_LOOK:-light}" TEST_RUNNER_KAROO_CONTROL="$KAROO_CONTROL" TEST_RUNNER_SHOTS_DIR="${EKG_SHOTS_DIR:-$ROOT/ios/build/shots}" \
   run_xcodebuild test-without-building -destination "id=$UDID" -collect-test-diagnostics never "$@" || status=$?
+echo "Seconds until checks: $SECONDS"
 
 # every export in the app's documents folder must match its checksum and be readable as EDF+
 if DATA=$(xcrun simctl get_app_container "$UDID" de.linolaske.ekg data 2>/dev/null); then
