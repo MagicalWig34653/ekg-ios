@@ -1,9 +1,12 @@
 # Three test levels (docs/entscheidungen.md): tools/test_level.py picks docs, small or full from the changed files; the
 # job `test-scope (<level>)` is the single verdict. Label `full-tests` forces full.
+# Macs are shared by all repositories: push and pull request only run the Linux jobs and are named
+# `linux-check (<level>)` while Mac tests are owed. The Mac jobs run in a started run: a bundle (bundle/**, started by
+# the shared start queue), the night, a release, or by hand. Nothing is merged without it, forks included.
 name: CI
 on:
   push:
-    branches: [main]
+    branches: [main, 'bundle/**']
   pull_request:
     types: [opened, synchronize, reopened, labeled]
   # Manual runs take the review pictures (job "pictures") instead of the tests; nightly.yml asks for "full".
@@ -20,7 +23,7 @@ concurrency:
   # the event is part of the group: a manual run must not cancel the push run of the same branch.
   # Every commit on main keeps its run.
   group: ci-${{ github.event_name }}-${{ inputs.what }}-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' && github.ref != 'refs/heads/main' }}
 jobs:
   scope:
     name: Select the test level
@@ -64,7 +67,7 @@ jobs:
   transfer:
     name: Transfer from the Karoo
     needs: scope
-    if: needs.scope.outputs.level == 'full' && inputs.what != 'pictures'
+    if: github.event_name == 'workflow_dispatch' && needs.scope.outputs.level == 'full' && inputs.what != 'pictures'
     runs-on: xcode-27
     timeout-minutes: 20
     env:
@@ -78,7 +81,7 @@ jobs:
   ios:
     name: iPhone E2E (${{ matrix.look }})
     needs: scope
-    if: needs.scope.outputs.level != 'docs' && inputs.what != 'pictures'
+    if: github.event_name == 'workflow_dispatch' && needs.scope.outputs.level != 'docs' && inputs.what != 'pictures'
     runs-on: xcode-27
     # the whole suite takes 35-40 minutes on a good runner, a slow one needs half as long again
     timeout-minutes: 90
@@ -166,7 +169,7 @@ jobs:
           retention-days: 3
           if-no-files-found: error
   test-scope:
-    name: test-scope (${{ needs.scope.outputs.level || 'unknown' }})
+    name: ${{ (github.event_name == 'workflow_dispatch' || needs.scope.outputs.level == 'docs') && 'test-scope' || 'linux-check' }} (${{ needs.scope.outputs.level || 'unknown' }})
     needs: [scope, docs, core, transfer, ios]
     if: always() && inputs.what != 'pictures'
     runs-on: ubuntu-latest
@@ -176,4 +179,5 @@ jobs:
       - name: Every job needed for this level succeeded
         env:
           NEEDS: ${{ toJSON(needs) }}
+          MAC_RUN: ${{ github.event_name == 'workflow_dispatch' }}
         run: python3 -I tools/test_level.py gate

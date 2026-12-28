@@ -6,16 +6,47 @@ set -eu
 cd "$(dirname "$0")/.."
 ROOT="$PWD"
 [ -f karoo/settings.gradle.kts ] || { echo "Submodule missing: git submodule update --init" >&2; exit 1; }
-. tools/java-home.sh
 (cd ios && xcodegen generate -q)
-# the Karoo for KarooTests: the real server with sample data, on 127.0.0.1 only
+
+needs_karoo_demo() {
+  [ "$#" -gt 0 ] || return 0
+  for selector in "$@"; do
+    case "$selector" in
+      -only-testing:EKGUITests/E2ETests|-only-testing:EKGUITests/E2ETests/*|\
+      -only-testing:EKGUITests/LivePaperTests|-only-testing:EKGUITests/LivePaperTests/*|\
+      -only-testing:EKGUITests/HapticsTests|-only-testing:EKGUITests/HapticsTests/*) ;;
+      *) return 0 ;;
+    esac
+  done
+  return 1
+}
+
 WORK=$(mktemp -d)
-karoo/gradlew -p . -q :transfer:demoClasspath > "$WORK/classpath" # the first build takes minutes on a fresh machine
-"$JAVA_HOME/bin/java" -cp "$(tail -1 "$WORK/classpath")" ekg.transfer.DemoKarooKt "$WORK/karoo" > "$WORK/control" &
-KAROO=$!
-trap 'kill $KAROO; rm -r "$WORK"' EXIT
-for _ in $(seq 100); do [ -s "$WORK/control" ] && break; sleep 0.1; done
-KAROO_CONTROL=$(cut -d" " -f2 "$WORK/control")
+KAROO=
+UDID=
+cleanup() {
+  if [ -n "$KAROO" ]; then
+    kill "$KAROO" 2>/dev/null || true
+  fi
+  rm -r "$WORK"
+  if [ -n "$UDID" ]; then
+    xcrun simctl shutdown "$UDID" >/dev/null 2>&1 || true
+    xcrun simctl delete "$UDID"
+  fi
+}
+trap cleanup EXIT
+
+KAROO_CONTROL=
+if needs_karoo_demo "$@"; then
+  # KarooTests use the real server with sample data, on 127.0.0.1 only.
+  . tools/java-home.sh
+  karoo/gradlew -p . -q :transfer:demoClasspath > "$WORK/classpath"
+  "$JAVA_HOME/bin/java" -cp "$(tail -1 "$WORK/classpath")" ekg.transfer.DemoKarooKt "$WORK/karoo" > "$WORK/control" &
+  KAROO=$!
+  for _ in $(seq 100); do [ -s "$WORK/control" ] && break; sleep 0.1; done
+  KAROO_CONTROL=$(cut -d" " -f2 "$WORK/control")
+fi
+
 # Newest installed iOS with an iPhone 17e, the device of the screenshots. The same iOS can be installed twice, once only
 # for another device, so runtimes without it come last.
 read -r DEVICE RUNTIME < <(xcrun simctl list -j runtimes | python3 -I -c '
@@ -27,23 +58,20 @@ runtime = max((r for r in json.load(sys.stdin)["runtimes"] if r["isAvailable"] a
 print((preferred(runtime) or phones(runtime)[-1:])[0], runtime["identifier"])')
 echo "Simulator: $DEVICE, $RUNTIME, look: ${EKG_LOOK:-light}"
 UDID=$(xcrun simctl create "EKG E2E $$" "$DEVICE" "$RUNTIME")
-trap 'kill $KAROO; rm -r "$WORK"; xcrun simctl shutdown "$UDID" >/dev/null 2>&1 || true; xcrun simctl delete "$UDID"' EXIT
-# the first start takes minutes on a small machine: build meanwhile, but do not test before it is done
-# (bootstatus -b boots and waits; a plain boot call blocks for minutes itself)
+# Xcode can build for the simulator platform without resolving a device that is still starting.
 xcrun simctl bootstatus "$UDID" -b >/dev/null &
 BOOT=$!
 status=0
 run_xcodebuild() {
-  xcodebuild "$@" -project ios/EKG.xcodeproj -scheme EKG -destination "id=$UDID" \
+  xcodebuild "$@" -project ios/EKG.xcodeproj -scheme EKG \
     -derivedDataPath "${EKG_DERIVED_DATA:-ios/build/dd}" -parallel-testing-enabled NO
 }
-run_xcodebuild build-for-testing "$@"
+run_xcodebuild build-for-testing -destination "generic/platform=iOS Simulator" "ARCHS=$(uname -m)" "$@"
 wait "$BOOT"
 TEST_RUNNER_NIGHT="${EKG_NIGHT:-}" TEST_RUNNER_LOOK="${EKG_LOOK:-light}" TEST_RUNNER_KAROO_CONTROL="$KAROO_CONTROL" TEST_RUNNER_SHOTS_DIR="${EKG_SHOTS_DIR:-$ROOT/ios/build/shots}" \
-  run_xcodebuild test-without-building -collect-test-diagnostics never "$@" || status=$?
+  run_xcodebuild test-without-building -destination "id=$UDID" -collect-test-diagnostics never "$@" || status=$?
 
 # every export in the app's documents folder must match its checksum and be readable as EDF+
-xcrun simctl boot "$UDID" >/dev/null 2>&1 || true
 if DATA=$(xcrun simctl get_app_container "$UDID" de.linolaske.ekg data 2>/dev/null); then
   n=0
   for sums in "$DATA"/Documents/*.sha256; do

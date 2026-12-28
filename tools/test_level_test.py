@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Tests of the test level selection: python3 -I tools/test_level_test.py"""
+import os
 import re
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -84,6 +87,12 @@ class Gate(unittest.TestCase):
         self.assertEqual(t.gate(self.needs('small', core='skipped', transfer='skipped')), [])
         self.assertEqual(t.gate(self.needs('full')), [])
 
+    def test_without_a_mac_run_the_mac_jobs_are_left_out(self):
+        self.assertEqual(t.gate(self.needs('full', transfer='skipped', ios='skipped'), mac_run=False), [])
+        self.assertEqual(t.gate(self.needs('small', core='skipped', transfer='skipped', ios='skipped'), mac_run=False), [])
+        self.assertTrue(t.gate(self.needs('full', core='skipped', ios='skipped'), mac_run=False))
+        self.assertTrue(t.gate(self.needs('full', ios='cancelled'), mac_run=False))
+
     def test_missing_failed_or_cancelled_is_red(self):
         self.assertTrue(t.gate(self.needs('full', core='skipped')))
         self.assertTrue(t.gate(self.needs('full', transfer='skipped')))
@@ -91,6 +100,56 @@ class Gate(unittest.TestCase):
         self.assertTrue(t.gate(self.needs('small', core='cancelled')))
         self.assertTrue(t.gate(self.needs('docs', docs='failure')))
         self.assertTrue(t.gate(self.needs('', docs='success')))
+
+
+class IOSBuildSetup(unittest.TestCase):
+    def test_build_uses_generic_destination_and_starts_only_needed_fixture(self):
+        cases = [
+            (t.select(['ios/EKG/LivePaper.swift'])['tests'], False),
+            (['-only-testing:EKGUITests/KarooTests'], True),
+            ([], True),
+        ]
+        for selectors, expect_karoo in cases:
+            with self.subTest(selectors=selectors), tempfile.TemporaryDirectory() as folder:
+                root = Path(folder)
+                for directory in ('ios', 'tools', 'karoo', 'bin'):
+                    (root / directory).mkdir()
+                for script in ('ios-e2e.sh', 'java-home.sh'):
+                    shutil.copy(ROOT / 'tools' / script, root / 'tools' / script)
+                (root / 'karoo/settings.gradle.kts').touch()
+                commands = {
+                    'karoo/gradlew': 'touch "$RUNNER_LOG/karoo-started"; echo classpath',
+                    'bin/java': 'echo "control 12345"',
+                    'bin/xcodegen': 'exit 0',
+                    'bin/xcrun': """case "$2" in
+                        list) echo '{"runtimes":[{"isAvailable":true,"platform":"iOS",
+                            "version":"27.3","identifier":"iOS",
+                            "supportedDeviceTypes":[{"productFamily":"iPhone","identifier":"iPhone-17e"}]}]}' ;;
+                        create) echo simulated-device ;;
+                    esac""",
+                    'bin/xcodebuild': 'printf "%s\\n" "$@" > "$RUNNER_LOG/build"; exit 19',
+                }
+                for name, body in commands.items():
+                    command = root / name
+                    command.write_text(f'#!/bin/bash\n{body}\n')
+                    command.chmod(0o755)
+                run = subprocess.run(
+                    ['bash', str(root / 'tools/ios-e2e.sh'), *selectors],
+                    env=os.environ | {
+                        'PATH': f'{root}/bin:{os.environ["PATH"]}',
+                        'JAVA_HOME': folder,
+                        'RUNNER_LOG': folder,
+                    },
+                    capture_output=True, text=True, timeout=10,
+                )
+                self.assertEqual(run.returncode, 19, run.stdout + run.stderr)
+                self.assertEqual((root / 'karoo-started').is_file(), expect_karoo)
+                build_args = (root / 'build').read_text().splitlines()
+                self.assertIn('generic/platform=iOS Simulator', build_args)
+                self.assertIn(f'ARCHS={os.uname().machine}', build_args)
+                self.assertNotIn('-arch', build_args)
+                for selector in selectors:
+                    self.assertIn(selector, build_args)
 
 
 class Docs(unittest.TestCase):
