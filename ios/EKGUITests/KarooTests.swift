@@ -63,7 +63,8 @@ final class KarooTests: XCTestCase {
         // a ride on the Karoo: it does not answer; afterwards the new recording comes without a tap
         try karoo("ride on")
         app.buttons["karooKey"].tap()
-        label("displaySummary", "antwortet nicht", timeout: 40)
+        label("displayRight", "antwortet nicht", timeout: 40) // instead of "gekoppelt", as drawn
+        XCTAssertFalse(display("displaySummary", "label == 'antwortet nicht'").exists, "said once")
         see("Der Karoo antwortet nicht.")
         shot("57-no-answer")
         app.buttons["Schließen"].tap()
@@ -177,7 +178,8 @@ final class KarooTests: XCTestCase {
         XCTAssertTrue(app.alerts["Kopplung ersetzen?"].waitForExistence(timeout: 10))
         shot("79-replace-pairing")
         app.alerts.buttons["Abbrechen"].tap()
-        label("displayRight", "gekoppelt")
+        // still paired; the Karoo showing the new code may not answer the old pairing meanwhile
+        XCTAssertTrue(display("displayRight", "label IN {'gekoppelt', 'antwortet nicht'}").waitForExistence(timeout: 15))
         XCTAssertEqual(try karoo.state().paired, true)
         app.buttons["QR-Code scannen"].tap()
         XCTAssertTrue(app.alerts["Kopplung ersetzen?"].waitForExistence(timeout: 10))

@@ -91,6 +91,7 @@ Helles Gerätegehäuse mit erhabenen Tasten, schwarze Punktanzeige, laufendes Sc
 | 24.12.2026 | Kommt die App aus den Einstellungen oder der Netzwerk-Frage von iOS zurück, versucht sie denselben QR-Code noch einmal | iOS sagt nicht, wann die Frage beantwortet ist; sonst bliebe „Netzwerk gesperrt“ stehen, obwohl es erlaubt wurde |
 | 24.12.2026 | Die Kamera zeigt, wo das Objektiv in der Nähe unscharf ist, zweifach vergrößert | der QR-Code am Karoo ist nur 3 cm breit; so hält man das iPhone von selbst weiter weg |
 | 24.12.2026 | Im Simulator steht der Text des QR-Codes in einer Datei (`-cameraFile`, nur im Debug-Build) | er hat keine Kamera; alles hinter der Kamera läuft im Test wie auf dem Gerät |
+| 27.12.2026 | Gekoppelt und der Karoo antwortet nicht: das Display sagt „antwortet nicht“ oben rechts anstelle von „gekoppelt“, unten rechts steht dann nichts | angenommener Entwurf 09 der Übertragung (Karte C9E151C1); die anderen Gründe bleiben unten rechts, für sie ist nichts anderes gezeichnet |
 
 ## Prüfung bei GitHub
 

@@ -63,6 +63,7 @@ struct KarooView: View {
             below = n == 1 ? "Aufzeichnung von dort" : "Aufzeichnungen von dort"
             spoken = "\(n) \(below)"
             if karoo.automatic { state = karoo.arriving != nil ? "eine kommt gerade" : karoo.upToDate ? "alle da" : problem?.short ?? "" }
+            if let problem, state == problem.short, problem.insteadOfPaired { (right, state) = (state, "") }
         case .cameraDenied:
             (right, warns, state) = ("Kamera gesperrt", true, "noch nichts übertragen")
         case .connecting:
@@ -263,6 +264,8 @@ private struct Words {
     let text: [String]
     var small: String?
     var next = Next.scan
+    /// Paired: the display says `short` where it otherwise says "gekoppelt".
+    var insteadOfPaired = false
 
     /// After a QR code; `begun`: a part is already here.
     init(_ e: TransferError, begun: Bool) {
@@ -353,6 +356,7 @@ private struct Words {
             text = ["Am Karoo ist sie noch. Öffnest du die App das nächste Mal, versucht es das iPhone noch einmal."]
         default:
             short = "antwortet nicht"
+            insteadOfPaired = true
             title = "Der Karoo antwortet nicht."
             text = ["Vielleicht zeichnet er gerade auf. Dann holt das iPhone Neues danach von selbst."]
             small = "Sonst: Ist EKG am Karoo offen? Sind beide im selben WLAN? Steht dieses iPhone dort noch als gekoppelt?"
