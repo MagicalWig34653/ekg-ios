@@ -113,3 +113,9 @@ Helles Gerätegehäuse mit erhabenen Tasten, schwarze Punktanzeige, laufendes Sc
 | Datum | Entscheidung | Grund |
 |---|---|---|
 | 26.12.2026 | Das Blättern auf der aufgezeichneten Kurve ist ein UIKit-Wischer (`SidewaysSwipe`), der nur bei seitwärts gehendem Finger beginnt; kein SwiftUI-`DragGesture`, auch nicht als `simultaneousGesture` | beide hielten langsames und sehr schnelles Wischen nach oben vom Scrollen ab (gemessen am Simulator, iOS 27.3); so war main am 26.12. rot (Lauf 51993090101) |
+
+## Macs gebündelt
+
+| Datum | Entscheidung | Grund |
+|---|---|---|
+| 27.12.2026 | Macs only in started runs: push and pull request run the Linux check (`linux-check (…)`), Mac jobs run on `bundle/**` (started by the shared start queue, five Macs for all repos), at night, before a release or by hand. | Waits of up to 16 h at GitHub; nothing is merged without a green bundle run. |
