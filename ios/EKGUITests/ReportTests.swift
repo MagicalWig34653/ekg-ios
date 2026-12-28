@@ -54,6 +54,20 @@ final class ReportTests: XCTestCase {
         XCTAssertTrue(pages[1].contains("25 mm/s") && pages[1].contains("10 mm/mV"), pages[1])
     }
 
+    func testNoTextRunsOverTheRightMargin() {
+        let many = input(seconds: 600, markers: [130], gap: nil, poor: 480..<510)
+        var broken = many
+        for gap in 0..<8 { for i in (40 + gap * 30) * Self.rate..<(50 + gap * 30) * Self.rate { broken.values[i] = ReportInput.missing } }
+        guard let pdf = PDFDocument(data: reportPDF(broken)) else { return XCTFail("not a PDF") }
+        for n in 0..<pdf.pageCount {
+            let page = pdf.page(at: n)!
+            let limit = page.bounds(for: .mediaBox).width - 14 / 25.4 * 72 + 1 // 14 mm margin
+            let text = (page.string ?? "") as NSString
+            let outside = (0..<text.length).filter { page.characterBounds(at: $0).maxX > limit }
+            XCTAssertTrue(outside.isEmpty, "page \(n + 1): \(outside.count) characters over the margin, the first at \"\(text.substring(from: outside.first ?? 0).prefix(30))\"")
+        }
+    }
+
     func testEveryPageSaysNoMedicalDeviceAndNothingIsJudged() {
         let pages = pages(input(markers: [5, 20, 40, 45, 80, 90, 95, 115, 118]))
         XCTAssertGreaterThan(pages.count, 10, "a long table continues on a second overview page")
