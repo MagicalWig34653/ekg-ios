@@ -52,6 +52,19 @@ Helles Gerätegehäuse mit erhabenen Tasten, schwarze Punktanzeige, laufendes Sc
 | 24.12.2026 | Ein Testlauf ist entweder hell oder dunkel (Startargument `-look`), zwei getrennte Jobs auf GitHub | die ganzen Abläufe laufen wirklich in beiden Ansichten, und beide Jobs gleichzeitig |
 | 24.12.2026 | App-Icon „Punktmatrix“ in drei Fassungen (Standard, dunkel, getönt). In der App liegen die von Lino gewählten Vorlagen mit mehr Rand unverändert; `ios/icon.swift` zeichnet sie nach. `tools/ios-e2e.sh` prüft am gebauten Paket, dass alle drei darin sind | Linos Wahl; ersetzt das blaue Übergangsbild |
 
+## PDF-Bericht
+
+| Datum | Entscheidung | Grund |
+|---|---|---|
+| 25.12.2026 | Das PDF ist die fünfte Datei des bestehenden Exports, ohne eigene Taste; antippen öffnet es in der Vorschau des Systems, dort lässt es sich auch einzeln teilen. Alles oder nichts wie bisher | jede Funktion genau einmal; an die Praxis schickt man das PDF, nicht die Messwerte |
+| 25.12.2026 | Gezeichnet wird in `ios/EKG/Report.swift` ohne den Kern, damit ein Test es ohne App prüft. A4 quer, 25 mm/s und 10 mm/mV, ungefiltert; Streifen nur an selbst gesetzten Markern | die App sucht und bewertet nichts |
+| 25.12.2026 | Schlechtes Signal bestimmt der `ContactMonitor` des Kerns, Sekunde für Sekunde; Beginn und Ende werden um seine drei Fenster zurückdatiert. Lücken sind getrennt (grau), schlechtes Signal schraffiert | dieselbe Regel wie während der Aufnahme, keine zweite Fassung; auch schwarz-weiß unterscheidbar |
+| 25.12.2026 | Puls je 10 s aus dem mittleren Abstand der Spitzen (Median); Abschnitte mit Lücke oder schlechtem Signal bleiben leer | der Gurt-Puls steht nicht in der Aufzeichnung; lieber eine Lücke als eine geratene Zahl |
+| 25.12.2026 | Unter den Streifen stehen die Abstände der Schläge in ms, nicht über Lücken oder schlechtes Signal. Die Stelle (3 s vor und nach dem Marker) ist farbig hinterlegt und geklammert; die Fußzeile sagt, dass Stellen ohne Markierung nicht als unauffällig bewertet sind | wie in der Vorlage; der Marker ist der Moment des Antippens, die Stelle liegt darum herum |
+| 27.12.2026 | Lücken stehen im Bericht mit denselben Zahlen wie in der App: Beginn und Dauer in ganzen, abgeschnittenen Sekunden, unter einer Sekunde „unter 1 s“; kein Aufrunden nach außen mehr | die App nannte „0:05“, das PDF „0:00:07“ für dieselbe Lücke |
+| 27.12.2026 | Der Bericht stempelt wie die App auch „HERKUNFT UNBEKANNT“ auf jede Seite und nennt dann keinen Gurt | sonst sähe eine Aufzeichnung unsicherer Herkunft wie eine echte aus |
+| 25.12.2026 | Die exportierten Dateien stehen nach dem Export direkt unter dem Kopf der Aufzeichnung | das PDF allein ist ohne Scrollen zu öffnen und zu teilen |
+
 ## Haptik (ab Build 4)
 
 | Datum | Entscheidung | Grund |
@@ -91,6 +104,7 @@ Helles Gerätegehäuse mit erhabenen Tasten, schwarze Punktanzeige, laufendes Sc
 | 24.12.2026 | Kommt die App aus den Einstellungen oder der Netzwerk-Frage von iOS zurück, versucht sie denselben QR-Code noch einmal | iOS sagt nicht, wann die Frage beantwortet ist; sonst bliebe „Netzwerk gesperrt“ stehen, obwohl es erlaubt wurde |
 | 24.12.2026 | Die Kamera zeigt, wo das Objektiv in der Nähe unscharf ist, zweifach vergrößert | der QR-Code am Karoo ist nur 3 cm breit; so hält man das iPhone von selbst weiter weg |
 | 24.12.2026 | Im Simulator steht der Text des QR-Codes in einer Datei (`-cameraFile`, nur im Debug-Build) | er hat keine Kamera; alles hinter der Kamera läuft im Test wie auf dem Gerät |
+| 27.12.2026 | Gekoppelt und der Karoo antwortet nicht: das Display sagt „antwortet nicht“ oben rechts anstelle von „gekoppelt“, unten rechts steht dann nichts | angenommener Entwurf 09 der Übertragung (Karte C9E151C1); die anderen Gründe bleiben unten rechts, für sie ist nichts anderes gezeichnet |
 
 ## Prüfung bei GitHub
 
@@ -125,3 +139,11 @@ Helles Gerätegehäuse mit erhabenen Tasten, schwarze Punktanzeige, laufendes Sc
 | Datum | Entscheidung | Grund |
 |---|---|---|
 | 27.12.2026 | Macs only in started runs: push and pull request run the Linux check (`linux-check (…)`), Mac jobs run on `bundle/**` (started by the shared start queue, five Macs for all repos), at night, before a release or by hand. | Waits of up to 16 h at GitHub; nothing is merged without a green bundle run. |
+
+## Nach dem Koppeln (27.12.2026)
+
+| Datum | Entscheidung | Grund |
+|---|---|---|
+| 27.12.2026 | Ist der Karoo direkt nach dem Start des Abholens nicht da, versucht es das iPhone 8 s lang alle 0,5 s still weiter, erst dann sagt es etwas | Nach dem Koppeln war er kurz weg oder auf neuem Port, die Meldung stand sofort und der nächste Versuch kam erst nach 20 s |
+| 28.12.2026 | Gekoppelt und nichts zu erreichen heißt weiter „antwortet nicht“, wie im angenommenen Entwurf; neu ist nur das stille Nachfragen davor (ersetzt „wartet“ vom 27.12.) | Lino am 28.12.: Der Wortlaut bleibt „antwortet nicht“ |
+| 27.12.2026 | Kann das iPhone die Kopplung nicht speichern oder seinen Schlüssel nicht benutzen, sagt es genau das (statt „Die Verbindung ist weg“) und meldet dem Karoo beim Abmelden „not_saved“; im Log steht nur die Fehlerart | Beides kann nur am echten Gerät passieren und war nicht zu erkennen |

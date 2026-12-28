@@ -1,4 +1,5 @@
 import EkgCore
+import QuickLook
 import SwiftUI
 
 /** One recording: the strip in 6 s windows, markers to jump to, export; deleting is in the menu. */
@@ -6,6 +7,7 @@ struct DetailView: View {
     let id: String
     @EnvironmentObject private var model: AppModel
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var contents: JournalContents?
     @State private var start = 0.0 // start of the window in s
     @State private var exporting = false
@@ -16,6 +18,7 @@ struct DetailView: View {
     @State private var showCleaned = false
     @State private var cleaned: Cleaned?
     @State private var cannotClean = false
+    @State private var viewing: URL?
 
     private let window = 6.0
     private let shortGap = 10.0 // gaps below this many seconds are collapsed when there are several
@@ -28,8 +31,9 @@ struct DetailView: View {
                 VStack(spacing: 0) {
                     topRow
                     display(item)
-                    strip(item)
+                    // right under the head: the report can be opened without scrolling
                     if !files.isEmpty && !active { exported }
+                    strip(item)
                     Note(text: notMedical).padding(.vertical, 16)
                 }
             }
@@ -56,6 +60,7 @@ struct DetailView: View {
                 showCleaned = false
             }
         }
+        .quickLookPreview($viewing)
         .onAppear {
             contents = model.contents(id)
             files = item.map(model.exportedFiles) ?? []
@@ -293,7 +298,7 @@ struct DetailView: View {
             } else if !files.isEmpty {
                 ShareLink(items: files) { MainKeyLabel(title: "Teilen") { symbol("square.and.arrow.up") } }
                     .accessibilityLabel("Teilen")
-                explain("✓ Exportiert", "\(files.count) Dateien mit Prüfsumme, auch in der Dateien-App unter „Auf meinem iPhone › EKG“.")
+                explain("✓ Exportiert", "Nur das PDF: oben „Ansehen“, dort teilen. „Teilen“ hier gibt alle Dateien weiter.")
             } else if exportError {
                 Button { export(item) } label: { MainKeyLabel(title: "Nochmal") { symbol("arrow.clockwise") } }
                     .accessibilityLabel("Noch einmal versuchen")
@@ -301,8 +306,8 @@ struct DetailView: View {
             } else if item.state != .unreadable {
                 Button { export(item) } label: { MainKeyLabel(title: "Exportieren") { symbol("square.and.arrow.down") } }
                     .accessibilityLabel("Exportieren")
-                explain("Als EDF+ und CSV", showCleaned ? "Immer die Rohwerte, nie die bereinigte Ansicht."
-                        : "Vier Dateien mit Prüfsumme, zum Teilen und in der Dateien-App.")
+                explain("Als PDF, EDF+ und CSV", showCleaned ? "Immer die Rohwerte, nie die bereinigte Ansicht."
+                        : "PDF mit Puls und deinen Markern, dazu die Messwerte. Zum Teilen und in der Dateien-App.")
             }
         }
         .buttonStyle(KeyStyle(orange: true, radius: 54))
@@ -328,17 +333,43 @@ struct DetailView: View {
 
     private var exported: some View {
         TextStrip(title: "Exportierte Dateien") {
+            Text("Auch in der Dateien-App unter „Auf meinem iPhone › EKG“.").font(.footnote).foregroundStyle(Palette.paperMuted)
             ForEach(files, id: \.self) { url in
-                VStack(alignment: .leading, spacing: 1) {
-                    // wrap only before the extension, not in the middle of "ereignisse"
-                    Text(url.lastPathComponent.replacingFirst(".", with: "\u{200B}."))
-                    Text(size(url)).font(.footnote).foregroundStyle(Palette.paperMuted)
+                if url.pathExtension == "pdf" {
+                    // side by side the two squeeze each other into syllables at accessibility sizes
+                    let layout = typeSize.isAccessibilitySize
+                        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 8))
+                    Button { viewing = url } label: {
+                        layout {
+                            file(url)
+                            if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
+                            HStack(spacing: 8) {
+                                Text("Ansehen")
+                                Image(systemName: "chevron.right")
+                            }
+                            .font(.subheadline.bold())
+                        }
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("viewReport")
+                } else {
+                    file(url)
                 }
             }
         }
         .padding(.vertical, 9)
         .background(Well(shape: Rectangle()))
         .padding(.top, 16)
+    }
+
+    private func file(_ url: URL) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            // wrap only before the extension, not in the middle of "ereignisse"
+            Text(url.lastPathComponent.replacingFirst(".", with: "\u{200B}."))
+            Text(size(url)).font(.footnote).foregroundStyle(Palette.paperMuted)
+        }
     }
 
     private func size(_ url: URL) -> String {
