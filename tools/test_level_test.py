@@ -87,6 +87,12 @@ class Gate(unittest.TestCase):
         self.assertEqual(t.gate(self.needs('small', core='skipped', transfer='skipped')), [])
         self.assertEqual(t.gate(self.needs('full')), [])
 
+    def test_without_a_mac_run_the_mac_jobs_are_left_out(self):
+        self.assertEqual(t.gate(self.needs('full', transfer='skipped', ios='skipped'), mac_run=False), [])
+        self.assertEqual(t.gate(self.needs('small', core='skipped', transfer='skipped', ios='skipped'), mac_run=False), [])
+        self.assertTrue(t.gate(self.needs('full', core='skipped', ios='skipped'), mac_run=False))
+        self.assertTrue(t.gate(self.needs('full', ios='cancelled'), mac_run=False))
+
     def test_missing_failed_or_cancelled_is_red(self):
         self.assertTrue(t.gate(self.needs('full', core='skipped')))
         self.assertTrue(t.gate(self.needs('full', transfer='skipped')))

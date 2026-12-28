@@ -119,3 +119,9 @@ Helles Gerätegehäuse mit erhabenen Tasten, schwarze Punktanzeige, laufendes Sc
 | Datum | Entscheidung | Grund |
 |---|---|---|
 | 25.12.2026 | Ansicht „Roh / Bereinigt“ über dem Papier, gespeichert und live. Gespeichert: Muster aus der ganzen Aufnahme; live: aus den letzten 30 s, je Gurt einmal gelernt. Gleicher Höhenmaßstab wie Roh, Punkt an jedem erkannten Schlag, gestörte Stücke grau. Ohne ruhiges Stück verschwindet bei Aufzeichnungen der Umschalter mit Hinweis, live steht „Du siehst Roh“ | Karte 6C2304F9 (Lino 25.12.: „Ja Bau das so ein.“) |
+
+## Macs gebündelt
+
+| Datum | Entscheidung | Grund |
+|---|---|---|
+| 27.12.2026 | Macs only in started runs: push and pull request run the Linux check (`linux-check (…)`), Mac jobs run on `bundle/**` (started by the shared start queue, five Macs for all repos), at night, before a release or by hand. | Waits of up to 16 h at GitHub; nothing is merged without a green bundle run. |

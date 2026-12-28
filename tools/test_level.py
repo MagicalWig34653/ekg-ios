@@ -68,13 +68,16 @@ def check_docs(root, files):
     return problems
 
 
-def gate(needs):
-    """Problems as text; empty = green. Jobs skipped on purpose are fine, failed or cancelled ones never."""
+def gate(needs, mac_run=True):
+    """Problems as text; empty = green. Jobs skipped on purpose are fine, failed or cancelled ones never. Outside a
+    started run the Mac jobs are left out; that run is named `linux-check`, no proof for a merge."""
     scope = needs.get('scope', {})
     level = scope.get('outputs', {}).get('level')
     if scope.get('result') != 'success' or level not in ('docs', 'small', 'full'):
         return ['level selection did not succeed']
     required = {'docs': ['docs'], 'small': ['docs', 'ios'], 'full': ['docs', 'core', 'transfer', 'ios']}[level]
+    if not mac_run:
+        required = [job for job in required if job not in ('transfer', 'ios')]
     return [f'{job}: {info["result"]}' for job, info in needs.items()
             if info['result'] != 'success' and (job in required or info['result'] != 'skipped')]
 
@@ -120,7 +123,7 @@ def main(argv):
         print('\n'.join(problems) or 'links and secrets: ok')
         return 1 if problems else 0
     if command == 'gate':
-        problems = gate(json.loads(os.environ['NEEDS']))
+        problems = gate(json.loads(os.environ['NEEDS']), os.environ['MAC_RUN'] == 'true')
         print('\n'.join(problems) or 'all required jobs succeeded')
         return 1 if problems else 0
     if command == 'nightly':
