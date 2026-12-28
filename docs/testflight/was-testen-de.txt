@@ -1,13 +1,12 @@
-Neu in diesem Build: ein neues App-Symbol, und die App ist jetzt zu spüren. Kräftig beim Start, kurz beim Marker, ein Erfolgszeichen beim Speichern, eine Warnung, wenn der Gurt weg ist oder schlecht anliegt, und ein leichtes Tippen bei den übrigen Tasten. Nie im Takt des Herzschlags.
+Behoben: Nach dem Scannen des QR-Codes war die Verbindung zum Karoo sofort wieder weg.
 
+Dazu braucht der Karoo die EKG-Version 0.9 (einfach darüber installieren, nichts deinstallieren).
 
-Bisher ist die App nur mit Beispieldaten geprüft, noch nie mit einem echten Gurt. Genau das ist dein Test:
+1. Am Karoo EKG öffnen, „Einstellungen“, „iPhone koppeln“. War schon gekoppelt: vorher „Kopplung aufheben“.
+2. Am iPhone „Aufzeichnungen“, oben links „Karoo“, „QR-Code scannen“.
+3. Beide Apps eine Minute offen lassen. Am iPhone soll „alle da“ stehen, am Karoo „Gekoppelt“, ohne Fehlermeldung.
+4. Eine einzelne Aufzeichnung öffnen und am Karoo „Ans iPhone übertragen“ tippen, am iPhone scannen.
 
-1. Polar H10 anfeuchten und anlegen. Oben links auf „Gurt wählen“ tippen, Bluetooth erlauben und deinen Polar H10 verbinden. Fragt das iPhone nach dem Koppeln, bitte zustimmen.
-2. Warten, bis in der Anzeige „Kontakt gut“ steht, dann die orange Taste „Start“ drücken. Einmal „Marker setzen“.
-3. Bildschirm ausschalten und einige Minuten warten. Danach „Stopp“, „Sicher?“ und „Fertig“: Der Streifen fällt ins Fach „Aufzeichnungen“.
-4. Den Streifen antippen: Ist das EKG zu sehen? Gibt es Lücken? Export über die orange Taste, Löschen über „…“ oben rechts.
+Ist der Bildschirm am Karoo aus, steht am iPhone „antwortet nicht“. Das ist dann richtig so: Neues kommt, sobald EKG am Karoo wieder offen ist.
 
-Wenn möglich: während einer Aufnahme kurz aus der Reichweite gehen und zurückkommen. Die App soll sich von selbst wieder verbinden. Bitte auch einmal hell und einmal dunkel ansehen.
-
-Solange „Beispieldaten“ dabeisteht, ist es kein EKG von dir. Die App ist kein Medizinprodukt und stellt keine Diagnose. Bei Beschwerden zum Arzt, im Notfall 112.
+Klappt das Koppeln nicht, steht jetzt auf beiden Geräten ein Satz mit dem Grund. Bitte beide abfotografieren.

@@ -24,7 +24,12 @@ final class CrossDeviceTests: XCTestCase {
             try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
             try XCUIScreen.main.screenshot().pngRepresentation.write(to: url.appendingPathComponent("\(name).png"))
         }
+        // right after pairing the Karoo answers: everything is there, and nothing about waiting
+        let complete = app.staticTexts.matching(identifier: "displaySummary").matching(NSPredicate(format: "label == 'alle da'")).firstMatch
+        XCTAssertTrue(complete.waitForExistence(timeout: 10), "the Karoo did not answer right after pairing")
         try shot("42-cross-paired")
+        XCTAssertFalse(app.staticTexts["Neues kommt, sobald EKG am Karoo offen ist."].exists)
+        XCTAssertFalse(app.staticTexts["Der Karoo antwortet nicht."].exists)
         app.buttons["Schließen"].tap()
         let rows = app.buttons.matching(identifier: "recording")
         for n in [1, 2] { // not a single tap in between
