@@ -23,6 +23,7 @@ Entscheidungen zu Dateiformat, Ablauf und Kern stehen in `karoo/docs/entscheidun
 | 26.12.2026 | Ein Lauf von Hand macht weiter die Review-Bilder; der volle Lauf von Hand ist `what=full` (so startet ihn auch `nightly.yml`) | ergänzt den Eintrag vom 24.12. |
 | 26.12.2026 | `tools/ios-e2e.sh` startet den Simulator, während gebaut wird, und testet erst, wenn er fertig ist | der Start allein dauerte bei GitHub rund 2,5 Minuten; „Klein“ soll höchstens 10 dauern |
 | 27.12.2026 | `tools/ios-e2e.sh` baut gegen das generische Simulator-Ziel und nutzt erst zum Testen die ID des gestarteten Geräts. Gezielte Tests von Aufnahme, LivePaper und Haptik starten den Karoo-Testserver nur bei einer Auswahl, die ihn benötigen kann | In PR #26 dauerte der Mac-Job 19:02 min, davon 14:49 min Build und nur 70 s in Testfällen. Die gewählten Tests und der volle Transferlauf bleiben gleich |
+| 28.12.2026 | `tools/ios-e2e.sh` baut zuerst und startet den Simulator danach (ersetzt den gleichzeitigen Start vom 26.12.) | Der Mac bei GitHub hat 3 Kerne und 7 GB, ein neu angelegter Simulator belegt sie minutenlang. Gemessen auf demselben Runner-Typ: Pakete auflösen und bauen ohne Simulator 13 s + 45 s, mit gleichzeitig startendem Simulator 4:58 + 1:17 + 3:14 min (Lauf 52129742008) |
 | 26.12.2026 | Die App baut keine Images, darum gibt es kein `:latest` zu schützen; ein TestFlight-Build kommt nur von einem Commit mit grünem `test-scope (full)` | Release-Regel aus dem Testumfang |
 
 ## Oberfläche „Fusion“ (ab Build 2)
