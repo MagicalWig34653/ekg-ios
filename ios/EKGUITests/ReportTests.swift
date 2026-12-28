@@ -119,6 +119,20 @@ final class ReportTests: XCTestCase {
         XCTAssertTrue(page.contains("nicht geprüft") && !page.contains("100 %"), page)
     }
 
+    func testAMarkerInAnUncheckedRecordingIsNotCalledUsable() {
+        let pages = pages(input(seconds: 8, markers: [4], gap: nil, poor: nil))
+        XCTAssertEqual(pages.count, 2)
+        guard pages.count == 2 else { return }
+        XCTAssertFalse(pages[0].contains("brauchbar\n") || pages[0].contains("keins"), pages[0])
+        XCTAssertEqual(pages[0].components(separatedBy: "nicht geprüft").count - 1, 3, "both tiles and the marker row: \(pages[0])")
+    }
+
+    func testAShortStripDoesNotPromiseThirtySeconds() {
+        let strip = pages(input(seconds: 8, markers: [4], gap: nil, poor: nil)).last ?? ""
+        XCTAssertTrue(strip.contains("Ganze Aufzeichnung (8 s)") && !strip.contains("30 Sekunden"), strip)
+        XCTAssertTrue(pages(input()).last?.contains("30 Sekunden um die Stelle") == true)
+    }
+
     func testStripsShowTheDistanceOfTheBeatsInMilliseconds() {
         let strip = pages(input(markers: [40], gap: nil, poor: nil)).last ?? ""
         XCTAssertTrue(strip.contains("Abstand der Schläge in ms"), strip)
