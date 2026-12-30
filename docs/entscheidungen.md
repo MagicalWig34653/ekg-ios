@@ -40,7 +40,7 @@ Helles Gerätegehäuse mit erhabenen Tasten, schwarze Punktanzeige, laufendes Sc
 | 23.12.2026 | Ausfälle bleiben auf dem Papier so lang, wie sie waren, gestrichelt und beschriftet | eine zusammengeschobene Kurve sähe wie ein lückenloses EKG aus |
 | 23.12.2026 | Bei „Start“ und „Weiter aufzeichnen“ kommt frisches Papier | alles auf dem laufenden Streifen gehört zu dieser Aufzeichnung |
 | 23.12.2026 | Ein Marker sitzt auf dem Papier dort, wo er gespeichert wird, nicht unter dem Stift | der Stift hinkt dem Signal um 0,85 s hinterher; Anzeige und Export müssen übereinstimmen |
-| 23.12.2026 | Stopp-Rückfrage: „Weiter aufzeichnen“ nimmt sie sofort zurück, das nächste „Stopp“ fragt wieder | der Kern kennt nur „nach 5 s verfällt die Rückfrage“; gelöst in `AppModel.keepGoing`, der Kern bleibt unverändert |
+| 30.12.2026 | Stopp-Rückfrage: „Weiter aufzeichnen“ nimmt sie im Kern zurück (`disarmStop`), das nächste „Stopp“ fragt wieder volle 5 s (ersetzt `AppModel.keepGoing` vom 23.12.) | die zweite Rückfrage erbte die Restzeit der ersten, „Sicher?“ verschwand unter dem Finger und das Tippen ging verloren (Lauf 52307625217) |
 | 23.12.2026 | „Fertig“ wechselt in die Aufzeichnungen, der neue Streifen heißt dort „Gerade eben“ | man sieht sofort, dass die Aufzeichnung da ist |
 | 23.12.2026 | Löschen liegt in der Aufzeichnung im Menü „…“, mit Rückfrage | selten gebraucht und nicht umkehrbar, soll nicht neben Export liegen |
 | 23.12.2026 | Die Gurt-Taste öffnet immer das Gurt-Blatt; während einer Aufzeichnung zeigt es Verbindung, Kontakt und Akku statt der Auswahl | ein Gurtwechsel mitten in der Aufzeichnung ist nicht möglich, die Werte braucht man aber gerade dann |

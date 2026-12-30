@@ -73,8 +73,6 @@ final class AppModel: ObservableObject {
     private var startedAt: Int64 = 0
     private var paperStart: Int64 = 0
     private var indexer = PacketIndexer(sampleRateHz: 130)
-    /// "Continue" was tapped while the core still waits for the second tap on STOPP (at most 5 s).
-    private var keepGoing = false
     private var hapticWatch = HapticWatch()
     private var previews: [String: Preview] = [:]
 
@@ -97,7 +95,7 @@ final class AppModel: ObservableObject {
         switch field?.kind {
         case nil, .off?: return .ready
         case .stopped?: return .stopped
-        case .stopArmed?: return keepGoing ? .running : .asking
+        case .stopArmed?: return .asking
         default: return .running
         }
     }
@@ -218,7 +216,6 @@ final class AppModel: ObservableObject {
         battery = choice.isExample ? nil : ble?.strap.batteryPercent?.intValue // sample data have no strap, so no battery either
         blocked = ble?.blocked
         contact = blocked == nil ? engine.contactState() : nil // without Bluetooth no contact is being checked
-        if f.kind != .stopArmed { keepGoing = false }
         if f.kind != .stopped { // a torn-off strip stays as it is
             let now = AppModel.now()
             paper.update(recent: recent(), time: Double(now) / 1000) { [indexer, paperStart] count in
@@ -304,8 +301,7 @@ final class AppModel: ObservableObject {
     }
 
     func stopTap() {
-        if keepGoing { keepGoing = false } // the core would stop at once: ask again first
-        else if engine.stopTap() == .stopped { Haptics.app.signal(.recordingSaved) }
+        if engine.stopTap() == .stopped { Haptics.app.signal(.recordingSaved) }
         tick()
         refreshList()
     }
@@ -313,7 +309,7 @@ final class AppModel: ObservableObject {
     /** "Weiter aufzeichnen": instead of the second tap on STOPP, or within 5 minutes after it. */
     func resume() {
         if stage == .asking {
-            keepGoing = true
+            engine.disarmStop()
         } else {
             engine.resumeRecording()
             newPaper()
