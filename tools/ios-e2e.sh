@@ -90,6 +90,8 @@ if DATA=$(xcrun simctl get_app_container "$UDID" de.linolaske.ekg data 2>/dev/nu
     head -c 168 "$base.edf" | tail -c 80 | grep -q ' X X iPhone-EKG *$' || { echo "EDF header does not name the iPhone: $base.edf"; status=1; }
     ! grep '^marker,' "$base.ereignisse.csv" | grep -qv ',Marker-Taste$' || { echo "marker not named Marker-Taste: $base"; status=1; }
     ! LC_ALL=C grep -aqE 'Karoo|Feldtaste' "$base.edf" "$base.ereignisse.csv" || { echo "export names the Karoo: $base"; status=1; }
+    [ "$(head -c 4 "$base.pdf")" = "%PDF" ] || { echo "no PDF report: $base.pdf"; status=1; }
+    cp "$base.pdf" "${EKG_SHOTS_DIR:-$ROOT/ios/build/shots}/" 2>/dev/null || true # for review, next to the pictures
     echo "$(basename "$base"): $(($(wc -l < "$base.csv") - 1)) samples, $(grep -c '^marker,' "$base.ereignisse.csv") markers"
     n=$((n + 1))
   done
