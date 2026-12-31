@@ -26,9 +26,7 @@ final class E2ETests: XCTestCase {
             if attempts > 3 { return XCTFail("no recording without a gap in 3 attempts") }
         }
 
-        app.buttons["Stopp"].tap()
-        XCTAssertTrue(app.buttons["Stopp bestätigen"].waitForExistence(timeout: 3), "one tap must not stop")
-        shows("Noch [1-5] s\\. Ohne zweites Tippen läuft die Aufzeichnung weiter\\.")
+        askToStop()
         shot("04-confirm-stop") // expires after 5 s
         XCTAssertTrue(app.buttons["Stopp"].waitForExistence(timeout: 8), "without a second tap the recording keeps running")
         XCTAssertFalse(app.buttons["Stopp bestätigen"].exists)
@@ -947,6 +945,23 @@ final class E2ETests: XCTestCase {
             ? app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
             : app.staticTexts[text].firstMatch
         XCTAssertTrue(el.waitForExistence(timeout: timeout), "\"\(text)\" missing", file: file, line: line)
+    }
+
+    /**
+     * Taps "Stopp" and reads the question. It is up for 5 s only, and one query on a slow machine can take longer:
+     * then it is asked again, at most twice.
+     */
+    private func askToStop(file: StaticString = #filePath, line: UInt = #line) {
+        let question = app.staticTexts.matching(NSPredicate(format: "label MATCHES %@",
+            "Noch [1-5] s\\. Ohne zweites Tippen läuft die Aufzeichnung weiter\\.")).firstMatch
+        for attempt in 1...3 {
+            XCTAssertTrue(app.buttons["Stopp"].waitForExistence(timeout: 8), "the recording is not running", file: file, line: line)
+            app.buttons["Stopp"].tap()
+            XCTAssertTrue(app.buttons["Stopp bestätigen"].waitForExistence(timeout: 3), "one tap must not stop", file: file, line: line)
+            if question.waitForExistence(timeout: 3) { return }
+            print("04-confirm-stop: the question was gone before it could be read, attempt \(attempt)")
+        }
+        XCTFail("the stop question never says how long it is up", file: file, line: line)
     }
 
     /** Some element reads exactly like [pattern]. */

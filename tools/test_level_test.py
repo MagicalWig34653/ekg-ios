@@ -75,6 +75,53 @@ class Selection(unittest.TestCase):
                     self.assertRegex(sources[suite], rf'func {re.escape(method)}\(', name)
 
 
+class Bundle(unittest.TestCase):
+    """A bundle gets its Mac run by hand (workflow_dispatch): the level follows everything it adds to main."""
+
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.root)
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(self.root)
+        self.git('init', '-qb', 'main')
+        self.commit('ios/EKG/LivePaper.swift', 'one')
+        self.git('update-ref', 'refs/remotes/origin/main', 'HEAD')
+
+    def git(self, *args):
+        subprocess.run(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', *args], check=True, capture_output=True)
+
+    def commit(self, path, text):
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+        Path(path).write_text(text)
+        self.git('add', '-A')
+        self.git('commit', '-qm', text)
+
+    def level(self, ref, labelled=()):
+        paths = t.changed_paths('workflow_dispatch', {}, ref)
+        return t.select(paths, force=t.holds_labelled_change(ref, labelled))['level']
+
+    def test_small_bundle_runs_only_the_affected_tests(self):
+        self.commit('ios/EKG/LivePaper.swift', 'two')
+        self.commit('ios/EKG/ListView.swift', 'three')
+        self.assertEqual(self.level('refs/heads/bundle/2026-12-28-1'), 'small')
+
+    def test_one_risky_change_makes_the_bundle_full(self):
+        self.commit('tools/ios-e2e.sh', 'two')
+        self.commit('ios/EKG/LivePaper.swift', 'three')
+        self.assertEqual(self.level('refs/heads/bundle/2026-12-28-1'), 'full')
+
+    def test_labelled_pull_request_in_the_bundle_is_full(self):
+        self.commit('ios/EKG/LivePaper.swift', 'two')
+        head = subprocess.run(['git', 'rev-parse', 'HEAD'], capture_output=True, text=True, check=True).stdout.strip()
+        self.assertEqual(self.level('refs/heads/bundle/x', labelled=[head]), 'full')
+        self.assertEqual(self.level('refs/heads/bundle/x', labelled=['0' * 40]), 'small')
+
+    def test_main_and_other_branches_stay_full_by_hand(self):
+        self.commit('ios/EKG/LivePaper.swift', 'two')
+        self.assertEqual(self.level('refs/heads/main'), 'full')
+        self.assertEqual(self.level('refs/heads/brain/something'), 'full')
+
+
 class Gate(unittest.TestCase):
     def needs(self, level, **results):
         jobs = {'scope': 'success', 'docs': 'success', 'core': 'success', 'transfer': 'success', 'ios': 'success'} | results
@@ -103,7 +150,7 @@ class Gate(unittest.TestCase):
 
 
 class IOSBuildSetup(unittest.TestCase):
-    def test_build_uses_generic_destination_and_starts_only_needed_fixture(self):
+    def test_build_runs_alone_on_the_generic_destination_and_only_needed_fixtures_start(self):
         cases = [
             (t.select(['ios/EKG/LivePaper.swift'])['tests'], False),
             (['-only-testing:EKGUITests/KarooTests'], True),
@@ -126,8 +173,17 @@ class IOSBuildSetup(unittest.TestCase):
                             "version":"27.3","identifier":"iOS",
                             "supportedDeviceTypes":[{"productFamily":"iPhone","identifier":"iPhone-17e"}]}]}' ;;
                         create) echo simulated-device ;;
+                        bootstatus) echo boot >> "$RUNNER_LOG/calls" ;;
+                        get_app_container) exit 1 ;;
+                        shutdown|delete) echo "$2" >> "$RUNNER_LOG/calls" ;;
                     esac""",
-                    'bin/xcodebuild': 'printf "%s\\n" "$@" > "$RUNNER_LOG/build"; exit 19',
+                    'bin/xcodebuild': '''echo "$1" >> "$RUNNER_LOG/calls"
+                        if [ "$1" = build-for-testing ]; then
+                            printf "%s\\n" "$@" > "$RUNNER_LOG/build"
+                            mkdir -p "$EKG_DERIVED_DATA/Build/Products" && touch "$EKG_DERIVED_DATA/Build/Products/EKG.xctestrun"
+                        else
+                            printf "%s\\n" "$@" > "$RUNNER_LOG/test"
+                        fi''',
                 }
                 for name, body in commands.items():
                     command = root / name
@@ -139,15 +195,27 @@ class IOSBuildSetup(unittest.TestCase):
                         'PATH': f'{root}/bin:{os.environ["PATH"]}',
                         'JAVA_HOME': folder,
                         'RUNNER_LOG': folder,
+                        'EKG_DERIVED_DATA': f'{folder}/dd',
+                        'GITHUB_ACTIONS': 'true',
                     },
                     capture_output=True, text=True, timeout=10,
                 )
-                self.assertEqual(run.returncode, 19, run.stdout + run.stderr)
+                self.assertEqual(run.returncode, 1, run.stdout + run.stderr)
+                # the runner is thrown away afterwards: no time is spent shutting the device down
+                # a booting simulator takes the runner's three cores: nothing is built while it starts
+                self.assertEqual((root / 'calls').read_text().split(),
+                                 ['build-for-testing', 'boot', 'test-without-building'])
                 self.assertEqual((root / 'karoo-started').is_file(), expect_karoo)
                 build_args = (root / 'build').read_text().splitlines()
                 self.assertIn('generic/platform=iOS Simulator', build_args)
                 self.assertIn(f'ARCHS={os.uname().machine}', build_args)
                 self.assertNotIn('-arch', build_args)
+                # tests start from the built bundle: opening the project would resolve its packages a second time
+                test_args = (root / 'test').read_text().splitlines()
+                self.assertIn(f'{folder}/dd/Build/Products/EKG.xctestrun', test_args)
+                self.assertNotIn('-project', test_args)
+                for selector in selectors:
+                    self.assertIn(selector, test_args)
                 for selector in selectors:
                     self.assertIn(selector, build_args)
 

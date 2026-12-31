@@ -23,6 +23,9 @@ Entscheidungen zu Dateiformat, Ablauf und Kern stehen in `karoo/docs/entscheidun
 | 26.12.2026 | Ein Lauf von Hand macht weiter die Review-Bilder; der volle Lauf von Hand ist `what=full` (so startet ihn auch `nightly.yml`) | ergänzt den Eintrag vom 24.12. |
 | 26.12.2026 | `tools/ios-e2e.sh` startet den Simulator, während gebaut wird, und testet erst, wenn er fertig ist | der Start allein dauerte bei GitHub rund 2,5 Minuten; „Klein“ soll höchstens 10 dauern |
 | 27.12.2026 | `tools/ios-e2e.sh` baut gegen das generische Simulator-Ziel und nutzt erst zum Testen die ID des gestarteten Geräts. Gezielte Tests von Aufnahme, LivePaper und Haptik starten den Karoo-Testserver nur bei einer Auswahl, die ihn benötigen kann | In PR #26 dauerte der Mac-Job 19:02 min, davon 14:49 min Build und nur 70 s in Testfällen. Die gewählten Tests und der volle Transferlauf bleiben gleich |
+| 28.12.2026 | `tools/ios-e2e.sh` baut zuerst und startet den Simulator danach (ersetzt den gleichzeitigen Start vom 26.12.) | Der Mac bei GitHub hat 3 Kerne und 7 GB, ein neu angelegter Simulator belegt sie minutenlang. Gemessen auf demselben Runner-Typ: Pakete auflösen und bauen ohne Simulator 13 s + 45 s, mit gleichzeitig startendem Simulator 4:58 + 1:17 + 3:14 min (Lauf 52129742008) |
+| 28.12.2026 | Die Tests starten aus dem gebauten Testpaket (`-xctestrun`), nicht noch einmal über das Projekt; bei GitHub wird der Simulator danach nicht mehr heruntergefahren und gelöscht | Der zweite Aufruf über das Projekt löste die Pakete erneut auf (3:24 min in Lauf 52129742008); der GitHub-Mac wird ohnehin verworfen (nach den Tests bis zu 3 min, Lauf 52199152839) |
+| 28.12.2026 | Hintergrunddienste im frischen Testgerät werden nicht abgeschaltet | gemessen in Lauf 52296711059: 15:00 min statt 9:05 min, das Abschalten allein dauerte unter Last rund 8 min |
 | 26.12.2026 | Die App baut keine Images, darum gibt es kein `:latest` zu schützen; ein TestFlight-Build kommt nur von einem Commit mit grünem `test-scope (full)` | Release-Regel aus dem Testumfang |
 
 ## Oberfläche „Fusion“ (ab Build 2)
@@ -37,7 +40,8 @@ Helles Gerätegehäuse mit erhabenen Tasten, schwarze Punktanzeige, laufendes Sc
 | 23.12.2026 | Ausfälle bleiben auf dem Papier so lang, wie sie waren, gestrichelt und beschriftet | eine zusammengeschobene Kurve sähe wie ein lückenloses EKG aus |
 | 23.12.2026 | Bei „Start“ und „Weiter aufzeichnen“ kommt frisches Papier | alles auf dem laufenden Streifen gehört zu dieser Aufzeichnung |
 | 23.12.2026 | Ein Marker sitzt auf dem Papier dort, wo er gespeichert wird, nicht unter dem Stift | der Stift hinkt dem Signal um 0,85 s hinterher; Anzeige und Export müssen übereinstimmen |
-| 23.12.2026 | Stopp-Rückfrage: „Weiter aufzeichnen“ nimmt sie sofort zurück, das nächste „Stopp“ fragt wieder | der Kern kennt nur „nach 5 s verfällt die Rückfrage“; gelöst in `AppModel.keepGoing`, der Kern bleibt unverändert |
+| 30.12.2026 | Stopp-Rückfrage: „Weiter aufzeichnen“ nimmt sie im Kern zurück (`disarmStop`), das nächste „Stopp“ fragt wieder volle 5 s (ersetzt `AppModel.keepGoing` vom 23.12.) | die zweite Rückfrage erbte die Restzeit der ersten, „Sicher?“ verschwand unter dem Finger und das Tippen ging verloren (Lauf 52307625217) |
+| 31.12.2026 | E2E: ist die 5-s-Rückfrage weg, bevor sie gelesen werden konnte, tippt der Test erneut „Stopp“ (höchstens dreimal); der Wortlaut wird weiter geprüft, die 5 s der App bleiben | auf einem langsamen GitHub-Mac dauerte eine einzige Abfrage länger als die Rückfrage (Lauf 52673957693, hell) |
 | 23.12.2026 | „Fertig“ wechselt in die Aufzeichnungen, der neue Streifen heißt dort „Gerade eben“ | man sieht sofort, dass die Aufzeichnung da ist |
 | 23.12.2026 | Löschen liegt in der Aufzeichnung im Menü „…“, mit Rückfrage | selten gebraucht und nicht umkehrbar, soll nicht neben Export liegen |
 | 23.12.2026 | Die Gurt-Taste öffnet immer das Gurt-Blatt; während einer Aufzeichnung zeigt es Verbindung, Kontakt und Akku statt der Auswahl | ein Gurtwechsel mitten in der Aufzeichnung ist nicht möglich, die Werte braucht man aber gerade dann |
@@ -133,6 +137,7 @@ Helles Gerätegehäuse mit erhabenen Tasten, schwarze Punktanzeige, laufendes Sc
 | Datum | Entscheidung | Grund |
 |---|---|---|
 | 27.12.2026 | Macs only in started runs: push and pull request run the Linux check (`linux-check (…)`), Mac jobs run on `bundle/**` (started by the shared start queue, five Macs for all repos), at night, before a release or by hand. | Waits of up to 16 h at GitHub; nothing is merged without a green bundle run. |
+| 28.12.2026 | A Mac run started by hand on `bundle/**` selects the level from everything the bundle adds to `main` (label `full-tests` on one of its open pull requests: full). Every other ref, the night and a release stay full. | Since 27.12. every Mac run was full, so a small change could not be checked in 10 min; the bundling rule already says a bundle runs the affected areas. |
 
 ## Nach dem Koppeln (27.12.2026)
 
