@@ -60,7 +60,7 @@ private final class NightSignal: SampleSource {
     ].sorted { $0.0 < $1.0 }
 
     private let sources = NightSignal.phases.enumerated().map { n, p in
-        EcgSimulator(seed: Int64(n + 1), sampleRateHz: 130, bpm: p.1, noiseUv: p.2, bpmVariation: 0.05)
+        EcgSimulator(seed: Int64(n + 1), sampleRateHz: 130, bpm: p.1, noiseUv: p.2, bpmVariation: 0.05, shaken: false)
     }
     private(set) var position: Int64 = 0
     let sampleRateHz: Int32 = 130

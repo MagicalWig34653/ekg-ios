@@ -15,6 +15,8 @@ struct DebugOptions {
     var noiseUv: Double?
     var freeBytes: Int64?
     var brokenFile = false
+    var shaken = false
+    var cleanSeconds = 0.0
     var look: ColorScheme?
     var hapticLog: String?
     var nightHours = 0
@@ -40,6 +42,8 @@ struct DebugOptions {
         noiseUv = value("-noise").flatMap(Double.init) // bad contact
         freeBytes = value("-freeMB").flatMap(Int64.init).map { $0 * 1_000_000 }
         brokenFile = args.contains("-brokenFile")
+        shaken = args.contains("-shake") // sample data with a disturbed stretch now and then
+        cleanSeconds = value("-cleanSeconds").flatMap(Double.init) ?? 0
         hapticLog = value("-hapticLog")
         nightHours = value("-night").flatMap(Int.init) ?? 0 // a whole night as one finished recording
         nightStalls = value("-stalls").flatMap(Int.init) ?? 0 // short stalls on top of the outages of that night
