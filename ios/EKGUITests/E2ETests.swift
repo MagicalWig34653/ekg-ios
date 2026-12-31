@@ -803,6 +803,22 @@ final class E2ETests: XCTestCase {
         shot("34-contact-good-again")
     }
 
+    /** Under 10 s the signal is not checked; the exported report stays with the screenshots for review. */
+    func testAShortRecordingWithAMarkerExportsItsReport() {
+        launch("-reset")
+        app.buttons["Verstanden"].tap()
+        label("displayRight", contains: "Kontakt gut", timeout: 30)
+        app.buttons["Aufzeichnung starten"].tap()
+        label("displayLeft", contains: "Aufzeichnung läuft")
+        app.buttons["Marker setzen"].tap()
+        Thread.sleep(forTimeInterval: 2)
+        stop()
+        app.buttons["recording"].tap()
+        app.buttons["Exportieren"].tap()
+        see("✓ Exportiert", timeout: 30)
+        XCTAssertTrue(app.buttons["viewReport"].isHittable)
+    }
+
     func testLargestTypeSizeKeepsEverythingReachable() {
         launch("-reset", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL")
         app.buttons["Verstanden"].tap()
